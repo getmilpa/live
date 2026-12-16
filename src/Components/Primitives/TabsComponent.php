@@ -30,12 +30,18 @@ final class TabsComponent extends AbstractDashboardComponent
     /** @var list<string> */
     private const VARIANTS = ['line', 'pill'];
 
-    /** This primitive's runtime contract (`tabs`, `activeTab`, `variant`, `select` action). */
+    /** @var list<string> */
+    private const SIZES = ['sm', 'md'];
+
+    /** @var list<string> */
+    private const ORIENTATIONS = ['horizontal', 'vertical'];
+
+    /** This primitive's runtime contract (`tabs`, `activeTab`, `variant`, `size`, `orientation`, `busy`, `select` action). */
     public static function contract(): ComponentContract
     {
         return new ComponentContract(
             name: 'tabs',
-            contractVersion: '0.28.0',
+            contractVersion: '0.29.0',
             summary: 'Accessible tabbed panel container with stateful tab selection.',
             designContract: '@milpa/design:components/milpa-tabs.contract.json',
             defaultTemplate: 'components/tabs.latte',
@@ -43,6 +49,9 @@ final class TabsComponent extends AbstractDashboardComponent
                 'tabs' => ['type' => 'array', 'required' => true],
                 'activeTab' => ['type' => 'string', 'required' => false],
                 'variant' => ['type' => 'string', 'default' => 'line', 'enum' => self::VARIANTS],
+                'size' => ['type' => 'string', 'default' => 'md', 'enum' => self::SIZES],
+                'orientation' => ['type' => 'string', 'default' => 'horizontal', 'enum' => self::ORIENTATIONS],
+                'busy' => ['type' => 'boolean', 'default' => false],
             ],
             stateSchema: [
                 'activeTab' => ['type' => 'string'],
@@ -70,10 +79,15 @@ final class TabsComponent extends AbstractDashboardComponent
     protected function meta(array $props): array
     {
         $variant = (string) ($props['variant'] ?? 'line');
+        $size = (string) ($props['size'] ?? 'md');
+        $orientation = (string) ($props['orientation'] ?? 'horizontal');
 
         return [
             'tabs' => $this->normalizeTabs($props['tabs'] ?? []),
             'variant' => \in_array($variant, self::VARIANTS, true) ? $variant : 'line',
+            'size' => \in_array($size, self::SIZES, true) ? $size : 'md',
+            'orientation' => \in_array($orientation, self::ORIENTATIONS, true) ? $orientation : 'horizontal',
+            'busy' => $this->boolProp($props['busy'] ?? false),
         ];
     }
 

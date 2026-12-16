@@ -25,18 +25,22 @@ final class BadgeComponent extends AbstractDashboardComponent
     /** @var list<string> */
     private const TONES = ['neutral', 'accent', 'secondary', 'success', 'warning', 'danger', 'info'];
 
-    /** This primitive's runtime contract (`label`, `tone`, `dot`). */
+    /** @var list<string> */
+    private const SIZES = ['sm', 'md', 'lg'];
+
+    /** This primitive's runtime contract (`label`, `tone`, `size`, `dot`). */
     public static function contract(): ComponentContract
     {
         return new ComponentContract(
             name: 'badge',
-            contractVersion: '0.28.0',
+            contractVersion: '0.29.0',
             summary: 'Compact semantic status or category badge pill.',
-            designContract: '@milpa/design:components/milpa-badge.contract.json',
+            designContract: '@milpa/design:primitives/milpa-badge.contract.json',
             defaultTemplate: 'components/badge.latte',
             propsSchema: [
                 'label' => ['type' => 'string', 'required' => true],
                 'tone' => ['type' => 'string', 'default' => 'neutral', 'enum' => self::TONES],
+                'size' => ['type' => 'string', 'default' => 'md', 'enum' => self::SIZES],
                 'dot' => ['type' => 'boolean', 'default' => false],
             ],
             stateSchema: ['ready' => ['type' => 'boolean']],
@@ -46,10 +50,12 @@ final class BadgeComponent extends AbstractDashboardComponent
     protected function meta(array $props): array
     {
         $tone = (string) ($props['tone'] ?? 'neutral');
+        $size = (string) ($props['size'] ?? 'md');
 
         return [
             'label' => (string) ($props['label'] ?? ''),
             'tone' => \in_array($tone, self::TONES, true) ? $tone : 'neutral',
+            'size' => \in_array($size, self::SIZES, true) ? $size : 'md',
             'dot' => $this->boolProp($props['dot'] ?? false),
         ];
     }

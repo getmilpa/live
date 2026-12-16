@@ -27,20 +27,25 @@ use Milpa\Live\ValueObjects\StateSnapshot;
  */
 final class DisclosureComponent extends AbstractDashboardComponent
 {
-    /** This primitive's runtime contract (`title`, `summary`, `body`, `open`, `toggle` action). */
+    /** @var list<string> */
+    private const APPEARANCES = ['bordered', 'ghost', 'card'];
+
+    /** This primitive's runtime contract (`title`, `summary`, `body`, `open`, `name`, `appearance`, `toggle` action). */
     public static function contract(): ComponentContract
     {
         return new ComponentContract(
             name: 'disclosure',
-            contractVersion: '0.28.0',
+            contractVersion: '0.29.0',
             summary: 'Collapsible progressive-disclosure panel.',
-            designContract: '@milpa/design:components/milpa-disclosure.contract.json',
+            designContract: '@milpa/design:primitives/milpa-disclosure.contract.json',
             defaultTemplate: 'components/disclosure.latte',
             propsSchema: [
                 'title' => ['type' => 'string', 'required' => true],
                 'summary' => ['type' => 'string', 'required' => false],
                 'body' => ['type' => 'string', 'required' => false],
                 'open' => ['type' => 'boolean', 'default' => false],
+                'name' => ['type' => 'string', 'required' => false],
+                'appearance' => ['type' => 'string', 'default' => 'bordered', 'enum' => self::APPEARANCES],
                 'childrenHtml' => ['type' => 'string', 'required' => false],
             ],
             stateSchema: [
@@ -65,9 +70,13 @@ final class DisclosureComponent extends AbstractDashboardComponent
 
     protected function meta(array $props): array
     {
+        $appearance = (string) ($props['appearance'] ?? 'bordered');
+
         return [
             'summary' => (string) ($props['summary'] ?? ''),
             'body' => (string) ($props['body'] ?? ''),
+            'name' => trim((string) ($props['name'] ?? '')),
+            'appearance' => \in_array($appearance, self::APPEARANCES, true) ? $appearance : 'bordered',
         ];
     }
 

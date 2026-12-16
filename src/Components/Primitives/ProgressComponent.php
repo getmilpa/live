@@ -30,20 +30,24 @@ final class ProgressComponent extends AbstractDashboardComponent
     /** @var list<string> */
     private const TONES = ['accent', 'success', 'warning', 'danger'];
 
-    /** This primitive's runtime contract (`label`, `value`, `max`, `tone`, `indeterminate`, `set-value`). */
+    /** @var list<string> */
+    private const SIZES = ['sm', 'md', 'lg'];
+
+    /** This primitive's runtime contract (`label`, `value`, `max`, `tone`, `size`, `indeterminate`, `set-value`). */
     public static function contract(): ComponentContract
     {
         return new ComponentContract(
             name: 'progress',
-            contractVersion: '0.28.0',
+            contractVersion: '0.29.0',
             summary: 'Determinate or indeterminate linear progress indicator.',
-            designContract: '@milpa/design:components/milpa-progress.contract.json',
+            designContract: '@milpa/design:primitives/milpa-progress.contract.json',
             defaultTemplate: 'components/progress.latte',
             propsSchema: [
                 'label' => ['type' => 'string', 'required' => false],
                 'value' => ['type' => 'number', 'default' => 0],
                 'max' => ['type' => 'number', 'default' => 100],
                 'tone' => ['type' => 'string', 'default' => 'accent', 'enum' => self::TONES],
+                'size' => ['type' => 'string', 'default' => 'md', 'enum' => self::SIZES],
                 'indeterminate' => ['type' => 'boolean', 'default' => false],
                 'showValue' => ['type' => 'boolean', 'default' => true],
             ],
@@ -77,10 +81,12 @@ final class ProgressComponent extends AbstractDashboardComponent
     protected function meta(array $props): array
     {
         $tone = (string) ($props['tone'] ?? 'accent');
+        $size = (string) ($props['size'] ?? 'md');
 
         return [
             'label' => (string) ($props['label'] ?? ''),
             'tone' => \in_array($tone, self::TONES, true) ? $tone : 'accent',
+            'size' => \in_array($size, self::SIZES, true) ? $size : 'md',
             'showValue' => $this->boolProp($props['showValue'] ?? true),
         ];
     }

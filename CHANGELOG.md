@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.29.0](https://github.com/getmilpa/live/compare/v0.28.0...v0.29.0) (2026-12-16)
+
+
+### Features
+
+* align SafeThemeMorph and primitives with @milpa/design 0.10.0 ([#70](https://github.com/getmilpa/live/issues/70)) ([4f07f1a](https://github.com/getmilpa/live/commit/4f07f1a13155b1c74b455acdc8f6115ede2dc10e))
+
 ## [0.28.0](https://github.com/getmilpa/live/compare/v0.27.0...v0.28.0) (2026-12-16)
 
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.28.0](https://github.com/getmilpa/live/compare/v0.27.0...v0.28.0) (2026-12-16)
+
+
+### Features
+
+* add Dynamic UI v2 primitives, value formatters, bounded predicates, safe URLs, and WCAG-verified theme morphing ([#68](https://github.com/getmilpa/live/issues/68)) ([635bb93](https://github.com/getmilpa/live/commit/635bb93b04735d22b58f41da3c5cdc6d582f3d1f))
+
 ## [0.27.0](https://github.com/getmilpa/live/compare/v0.26.0...v0.27.0) (2026-12-16)
 
 

@@ -14,7 +14,11 @@ declare(strict_types=1);
 
 namespace Milpa\Live\Components\Dashboard;
 
+use Milpa\Live\Events\LiveEventEmitter;
 use Milpa\Live\ValueObjects\ComponentContract;
+use Milpa\Live\ValueObjects\InteractionRequest;
+use Milpa\Live\ValueObjects\InteractionResult;
+use Milpa\Live\ValueObjects\StateSnapshot;
 
 /**
  * Compact KPI/metric primitive for dashboard summaries — mutable
@@ -64,5 +68,46 @@ final class MetricCardComponent extends AbstractDashboardComponent
         return [
             'caption' => (string) ($props['caption'] ?? ''),
         ];
+    }
+
+    /**
+     * Handles the declared `set-value` action by updating `value`, `delta`, and `trend`
+     * in state while keeping unspecified fields intact (greenhouse decisions/0650).
+     */
+    public function handle(InteractionRequest $request): InteractionResult
+    {
+        if ($request->action !== 'set-value') {
+            return parent::handle($request);
+        }
+
+        return LiveEventEmitter::withHandling(
+            $this->dispatcher,
+            $request,
+            static function () use ($request): InteractionResult {
+                $data = $request->state->data;
+                if (\array_key_exists('value', $request->payload)) {
+                    $data['value'] = \is_scalar($request->payload['value']) ? (string) $request->payload['value'] : '';
+                }
+                if (\array_key_exists('delta', $request->payload)) {
+                    $data['delta'] = \is_scalar($request->payload['delta']) ? (string) $request->payload['delta'] : '';
+                }
+                if (\array_key_exists('trend', $request->payload)) {
+                    $trend = \is_scalar($request->payload['trend']) ? (string) $request->payload['trend'] : 'neutral';
+                    $data['trend'] = \in_array($trend, ['up', 'down', 'neutral'], true) ? $trend : 'neutral';
+                }
+
+                $state = $request->state;
+
+                return new InteractionResult(
+                    state: new StateSnapshot(
+                        componentId: $state->componentId,
+                        componentName: $state->componentName,
+                        version: $state->version,
+                        data: $data,
+                        meta: $state->meta,
+                    ),
+                );
+            },
+        );
     }
 }

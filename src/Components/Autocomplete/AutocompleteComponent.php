@@ -358,14 +358,6 @@ final readonly class AutocompleteComponent implements ComponentDefinitionInterfa
 
     private function boolProp(mixed $value): bool
     {
-        if (is_bool($value)) {
-            return $value;
-        }
-
-        if (is_string($value)) {
-            return in_array(strtolower($value), ['', '1', 'true', 'yes', 'multiple'], true);
-        }
-
-        return (bool) $value;
+        return \Milpa\Live\Support\PropNormalizer::bool($value, ['multiple']);
     }
 }

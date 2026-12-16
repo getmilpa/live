@@ -107,7 +107,7 @@ trait SurfacesConsumeStateNeverProduceIt
     private function sortDeep(array $value): array
     {
         if (!array_is_list($value)) {
-            ksort($value);
+            ksort($value, \SORT_STRING);
         }
 
         foreach ($value as $key => $item) {

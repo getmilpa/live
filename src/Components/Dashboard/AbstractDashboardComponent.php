@@ -112,14 +112,6 @@ abstract class AbstractDashboardComponent implements ComponentDefinitionInterfac
 
     protected function boolProp(mixed $value): bool
     {
-        if (is_bool($value)) {
-            return $value;
-        }
-
-        if (is_string($value)) {
-            return in_array(strtolower($value), ['', '1', 'true', 'yes', 'on'], true);
-        }
-
-        return (bool) $value;
+        return \Milpa\Live\Support\PropNormalizer::bool($value);
     }
 }

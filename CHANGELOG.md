@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.26.0](https://github.com/getmilpa/live/compare/v0.25.1...v0.26.0) (2026-12-16)
+
+
+### Features
+
+* **live:** implement MetricCard set-value, ActionOperationInvoker contract, and data-table selection i18n ([#64](https://github.com/getmilpa/live/issues/64)) ([2c8d32b](https://github.com/getmilpa/live/commit/2c8d32bef8ced1148cc1f4599ac79d33c19530d0))
+
 ## [0.25.1](https://github.com/getmilpa/live/compare/v0.25.0...v0.25.1) (2026-09-26)
 
 

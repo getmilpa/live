@@ -33,9 +33,9 @@ final class CalloutComponent extends AbstractDashboardComponent
     {
         return new ComponentContract(
             name: 'callout',
-            contractVersion: '0.28.0',
+            contractVersion: '0.29.0',
             summary: 'Semantic notice or feedback callout banner.',
-            designContract: '@milpa/design:components/milpa-callout.contract.json',
+            designContract: '@milpa/design:artifacts/milpa-callout.contract.json',
             defaultTemplate: 'components/callout.latte',
             propsSchema: [
                 'title' => ['type' => 'string', 'required' => true],

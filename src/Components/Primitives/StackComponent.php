@@ -27,22 +27,22 @@ final class StackComponent extends AbstractDashboardComponent
     private const DIRECTIONS = ['vertical', 'horizontal'];
 
     /** @var list<string> */
-    private const GAPS = ['sm', 'md', 'lg'];
+    private const GAPS = ['none', 'xs', 'sm', 'md', 'lg', 'xl'];
 
     /** @var list<string> */
-    private const ALIGNS = ['start', 'center', 'end', 'stretch'];
+    private const ALIGNS = ['start', 'center', 'end', 'stretch', 'baseline'];
 
     /** @var list<string> */
-    private const JUSTIFIES = ['start', 'center', 'end', 'between'];
+    private const JUSTIFIES = ['start', 'center', 'end', 'between', 'around', 'evenly'];
 
     /** This primitive's runtime contract (`direction`, `gap`, `align`, `justify`, `wrap`, `dividers`). */
     public static function contract(): ComponentContract
     {
         return new ComponentContract(
             name: 'stack',
-            contractVersion: '0.28.0',
+            contractVersion: '0.29.0',
             summary: 'Composable vertical or horizontal layout stack container.',
-            designContract: '@milpa/design:components/milpa-stack.contract.json',
+            designContract: '@milpa/design:layouts/milpa-stack.contract.json',
             defaultTemplate: 'components/stack.latte',
             propsSchema: [
                 'direction' => ['type' => 'string', 'default' => 'vertical', 'enum' => self::DIRECTIONS],

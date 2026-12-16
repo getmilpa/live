@@ -237,6 +237,22 @@ final readonly class SafeThemeMorph
     }
 
     /**
+     * Returns the canonical HTML root attributes matching this theme specification.
+     *
+     * @return array<string, string>
+     */
+    public function htmlAttributes(): array
+    {
+        return [
+            'data-theme' => $this->mode,
+            'data-density' => $this->density,
+            'data-contrast' => $this->contrast,
+            'data-nav-style' => $this->navStyle,
+            'data-reduced-motion' => $this->reducedMotion ? 'true' : 'false',
+        ];
+    }
+
+    /**
      * Projects the resolved color palette into a compact TUI/terminal color map (`#rrggbb`).
      *
      * @return array<string, string>
@@ -244,11 +260,13 @@ final readonly class SafeThemeMorph
     public function toTuiPalette(): array
     {
         $tokens = $this->resolveColors()['tokens'];
+        $bgRgb = self::parseHex($tokens['--bg']);
+        $surfaceRgb = self::composeRgb(self::parseHex($tokens['--surface']), $bgRgb);
 
         return [
             'mode' => $this->mode,
             'bg' => $tokens['--bg'],
-            'surface' => $tokens['--surface'],
+            'surface' => self::formatHex($surfaceRgb),
             'border' => $tokens['--border'],
             'text' => $tokens['--text'],
             'muted' => $tokens['--text-muted'],
@@ -270,7 +288,7 @@ final readonly class SafeThemeMorph
     {
         $l = max(0.0, min(1.0, $l));
         $c = max(0.0, $c);
-        $hRad = deg2rad(fmod(fmod($h, 360.0) + 360.0, 360.0));
+        $hRad = fmod($h, 360.0) * M_PI / 180.0;
         $cosH = cos($hRad);
         $sinH = sin($hRad);
 
@@ -279,15 +297,14 @@ final readonly class SafeThemeMorph
             $low = 0.0;
             $high = $c;
             for ($i = 0; $i < 16; $i++) {
-                $mid = ($low + $high) * 0.5;
-                $candidate = self::oklabToLinearRgb($l, $mid * $cosH, $mid * $sinH);
-                if (self::inSrgbGamut($candidate)) {
+                $mid = ($low + $high) / 2.0;
+                if (self::inSrgbGamut(self::oklabToLinearRgb($l, $mid * $cosH, $mid * $sinH))) {
                     $low = $mid;
-                    $rgb = $candidate;
                 } else {
                     $high = $mid;
                 }
             }
+            $rgb = self::oklabToLinearRgb($l, $low * $cosH, $low * $sinH);
         }
 
         $r = self::linearToSrgbByte($rgb[0]);
@@ -302,12 +319,7 @@ final readonly class SafeThemeMorph
      */
     public static function contrastRatio(string $hexA, string $hexB): float
     {
-        $lumA = self::relativeLuminance($hexA);
-        $lumB = self::relativeLuminance($hexB);
-        $lighter = max($lumA, $lumB);
-        $darker = min($lumA, $lumB);
-
-        return ($lighter + 0.05) / ($darker + 0.05);
+        return self::ratioFromLuminance(self::relativeLuminance($hexA), self::relativeLuminance($hexB));
     }
 
     /**
@@ -318,247 +330,202 @@ final readonly class SafeThemeMorph
      */
     private function resolveColors(): array
     {
-        $isDark = $this->mode === 'dark';
-        $textTarget = $this->contrast === 'high' ? 7.0 : 4.5;
-        $mutedTarget = $this->contrast === 'high' ? 5.5 : 4.5;
-        $borderTarget = $this->contrast === 'high' ? 4.5 : 3.0;
+        $dark = $this->mode === 'dark';
+        $high = $this->contrast === 'high';
+        $targetText = $high ? 7.0 : 4.5;
+        $targetMuted = $high ? 5.5 : 4.5;
+        $targetUi = $high ? 4.5 : 3.0;
 
-        [$neutralHue, $neutralChroma] = match ($this->neutralTint) {
+        [$nh, $nc] = match ($this->neutralTint) {
             'warm' => [65.0, 0.014],
             'cool' => [250.0, 0.015],
             default => [0.0, 0.0],
         };
 
-        $accentChromaVal = match ($this->accentChroma) {
+        $chroma = match ($this->accentChroma) {
             'muted' => 0.09,
-            'vivid' => 0.20,
+            'vivid' => 0.2,
             default => 0.145,
         };
 
-        if ($isDark) {
-            $bg = self::oklchToHex($this->contrast === 'high' ? 0.13 : 0.17, $neutralChroma, $neutralHue);
-            $surface = self::oklchToHex($this->contrast === 'high' ? 0.18 : 0.22, $neutralChroma, $neutralHue);
-            $surfaceRaised = self::oklchToHex($this->contrast === 'high' ? 0.24 : 0.28, $neutralChroma, $neutralHue);
-            $borderSubtle = self::oklchToHex(0.32, $neutralChroma, $neutralHue);
-            $border = self::ensureContrast(0.46, $neutralChroma, $neutralHue, $bg, $borderTarget, true);
-            $borderStrong = self::ensureContrast(0.58, $neutralChroma, $neutralHue, $bg, max($borderTarget, 4.0), true);
+        $neutral = static fn (float $d, float $l, float $saturation = 1.0): string => self::oklchToHex($dark ? $d : $l, $nc * $saturation, $nh);
 
-            $text = self::ensureContrast(0.95, $neutralChroma * 0.5, $neutralHue, $bg, $textTarget, true);
-            $textSecondary = self::ensureContrast(0.84, $neutralChroma * 0.6, $neutralHue, $bg, $textTarget, true);
-            $textMuted = self::ensureContrast(0.75, $neutralChroma * 0.6, $neutralHue, $surface, $mutedTarget, true);
+        $bg = $neutral($high ? 0.13 : 0.17, $high ? 0.99 : 0.965, $dark ? 1.0 : 0.6);
+        $surface = $neutral($high ? 0.18 : 0.22, $high ? 0.96 : 0.99, $dark ? 1.0 : 0.4);
+        $raised = $neutral($high ? 0.24 : 0.28, 1.0, $dark ? 1.0 : 0.0);
 
-            $accentBaseL = $this->contrast === 'high' ? 0.80 : 0.76;
-            $accent = self::ensureContrast($accentBaseL, $accentChromaVal, $this->accentHue, $bg, $borderTarget, true);
-            [$accent, $textOnAccent] = self::resolveAccentAndInk($accent, $accentChromaVal, $this->accentHue, $bg, $textTarget, $borderTarget, true);
-            $accentHover = self::oklchToHex(min(0.92, $accentBaseL + 0.06), $accentChromaVal, $this->accentHue);
-            $accentActive = self::oklchToHex(max(0.55, $accentBaseL - 0.06), $accentChromaVal, $this->accentHue);
-            $accentSubtle = self::oklchToHex(0.24, min(0.06, $accentChromaVal * 0.4), $this->accentHue);
-            $accentText = self::ensureContrast(0.80, $accentChromaVal, $this->accentHue, $bg, $textTarget, true);
-
-            $success = self::ensureContrast(0.76, 0.14, 145.0, $bg, $textTarget, true);
-            $successBg = self::oklchToHex(0.22, 0.05, 145.0);
-            $successBorder = self::oklchToHex(0.40, 0.09, 145.0);
-
-            $warning = self::ensureContrast(0.80, 0.15, 70.0, $bg, $textTarget, true);
-            $warningBg = self::oklchToHex(0.23, 0.05, 70.0);
-            $warningBorder = self::oklchToHex(0.42, 0.10, 70.0);
-
-            $danger = self::ensureContrast(0.74, 0.17, 25.0, $bg, $textTarget, true);
-            $dangerBg = self::oklchToHex(0.22, 0.06, 25.0);
-            $dangerBorder = self::oklchToHex(0.42, 0.12, 25.0);
-
-            $info = self::ensureContrast(0.78, 0.14, 240.0, $bg, $textTarget, true);
-            $infoBg = self::oklchToHex(0.22, 0.05, 240.0);
-            $infoBorder = self::oklchToHex(0.42, 0.10, 240.0);
-        } else {
-            $bg = self::oklchToHex($this->contrast === 'high' ? 0.99 : 0.965, $neutralChroma * 0.6, $neutralHue);
-            $surface = self::oklchToHex($this->contrast === 'high' ? 0.96 : 0.99, $neutralChroma * 0.4, $neutralHue);
-            $surfaceRaised = self::oklchToHex(1.0, 0.0, $neutralHue);
-            $borderSubtle = self::oklchToHex(0.86, $neutralChroma, $neutralHue);
-            $border = self::ensureContrast(0.55, $neutralChroma, $neutralHue, $bg, $borderTarget, false);
-            $borderStrong = self::ensureContrast(0.44, $neutralChroma, $neutralHue, $bg, max($borderTarget, 4.0), false);
-
-            $text = self::ensureContrast(0.20, $neutralChroma * 0.6, $neutralHue, $bg, $textTarget, false);
-            $textSecondary = self::ensureContrast(0.32, $neutralChroma * 0.6, $neutralHue, $bg, $textTarget, false);
-            $textMuted = self::ensureContrast(0.42, $neutralChroma * 0.6, $neutralHue, $surface, $mutedTarget, false);
-
-            $accentBaseL = $this->contrast === 'high' ? 0.42 : 0.52;
-            $accent = self::ensureContrast($accentBaseL, $accentChromaVal, $this->accentHue, $bg, $borderTarget, false);
-            [$accent, $textOnAccent] = self::resolveAccentAndInk($accent, $accentChromaVal, $this->accentHue, $bg, $textTarget, $borderTarget, false);
-            $accentHover = self::oklchToHex(max(0.28, $accentBaseL - 0.07), $accentChromaVal, $this->accentHue);
-            $accentActive = self::oklchToHex(max(0.22, $accentBaseL - 0.13), $accentChromaVal, $this->accentHue);
-            $accentSubtle = self::oklchToHex(0.93, min(0.05, $accentChromaVal * 0.35), $this->accentHue);
-            $accentText = self::ensureContrast(0.46, $accentChromaVal, $this->accentHue, $bg, $textTarget, false);
-
-            $success = self::ensureContrast(0.46, 0.14, 145.0, $bg, $textTarget, false);
-            $successBg = self::oklchToHex(0.94, 0.04, 145.0);
-            $successBorder = self::oklchToHex(0.76, 0.09, 145.0);
-
-            $warning = self::ensureContrast(0.48, 0.14, 65.0, $bg, $textTarget, false);
-            $warningBg = self::oklchToHex(0.95, 0.04, 70.0);
-            $warningBorder = self::oklchToHex(0.76, 0.10, 70.0);
-
-            $danger = self::ensureContrast(0.48, 0.18, 25.0, $bg, $textTarget, false);
-            $dangerBg = self::oklchToHex(0.94, 0.04, 25.0);
-            $dangerBorder = self::oklchToHex(0.76, 0.11, 25.0);
-
-            $info = self::ensureContrast(0.46, 0.15, 245.0, $bg, $textTarget, false);
-            $infoBg = self::oklchToHex(0.94, 0.04, 240.0);
-            $infoBorder = self::oklchToHex(0.76, 0.09, 240.0);
-        }
+        // Glass mode is expressed through existing axes; --bg always stays opaque.
+        $glass = $this->neutralTint === 'cool' && $this->borderWeight === 'hairline';
+        $secondaryHue = 115.0 + 3.0 * sin($this->accentHue * M_PI / 180.0);
+        $status = [
+            'success' => [150.0, 0.14],
+            'warning' => [60.0, 0.15],
+            'danger' => [25.0, 0.17],
+            'info' => [245.0, 0.14],
+        ];
+        $tint = static fn (float $h): string => self::oklchToHex($dark ? 0.235 : 0.94, min(0.045, $chroma * 0.35), $h);
 
         $tokens = [
             '--bg' => $bg,
-            '--surface' => $surface,
-            '--surface-raised' => $surfaceRaised,
-            '--overlay' => $surfaceRaised,
-            '--border-subtle' => $borderSubtle,
-            '--border' => $border,
-            '--border-strong' => $borderStrong,
-            '--text' => $text,
-            '--text-secondary' => $textSecondary,
-            '--text-muted' => $textMuted,
-            '--text-on-accent' => $textOnAccent,
-            '--accent' => $accent,
-            '--accent-hover' => $accentHover,
-            '--accent-active' => $accentActive,
-            '--accent-subtle' => $accentSubtle,
-            '--accent-text' => $accentText,
-            '--focus' => $accentText,
-            '--success' => $success,
-            '--success-bg' => $successBg,
-            '--success-border' => $successBorder,
-            '--warning' => $warning,
-            '--warning-bg' => $warningBg,
-            '--warning-border' => $warningBorder,
-            '--danger' => $danger,
-            '--danger-bg' => $dangerBg,
-            '--danger-border' => $dangerBorder,
-            '--info' => $info,
-            '--info-bg' => $infoBg,
-            '--info-border' => $infoBorder,
+            '--surface' => $surface . ($glass ? 'cc' : ''),
+            '--surface-raised' => $raised . ($glass ? 'd9' : ''),
+            '--overlay' => $raised . ($glass ? 'ee' : ''),
+            '--accent-subtle' => $tint($this->accentHue),
+            '--secondary-subtle' => $tint($secondaryHue),
         ];
+        foreach ($status as $key => [$h]) {
+            $tokens['--' . $key . '-bg'] = $tint($h);
+        }
 
+        $bgRgb = self::parseHex($bg);
+        $lum = static fn (string $color): float => self::luminanceRgb(self::composeRgb(self::parseHex($color), $bgRgb));
+        $surfaceLuminances = array_map($lum, array_values($tokens));
+        $worst = $dark ? max($surfaceLuminances) : min($surfaceLuminances);
+        $ink = $dark ? '#0b0a09' : '#ffffff';
+        $inkLum = $lum($ink);
+
+        $paint = static function (float $l, float $c, float $h, ?float $min = null, bool $fill = false) use ($targetUi, $targetText, $worst, $inkLum, $dark, $lum): string {
+            $threshold = $min ?? $targetUi;
+            $ok = static function (string $color) use ($threshold, $fill, $targetText, $worst, $inkLum, $lum): bool {
+                $y = $lum($color);
+
+                return self::ratioFromLuminance($y, $worst) >= $threshold
+                    && (!$fill || self::ratioFromLuminance($y, $inkLum) >= $targetText);
+            };
+
+            $initial = self::oklchToHex($l, $c, $h);
+            if ($ok($initial)) {
+                return $initial;
+            }
+
+            $good = $dark ? 1.0 : 0.0;
+            $bad = $l;
+            for ($i = 0; $i < 16; $i++) {
+                $mid = ($good + $bad) / 2.0;
+                if ($ok(self::oklchToHex($mid, $c, $h))) {
+                    $good = $mid;
+                } else {
+                    $bad = $mid;
+                }
+            }
+
+            return self::oklchToHex($good, $c, $h);
+        };
+
+        $text = static fn (float $d, float $l, float $c, float $h): string => $paint($dark ? $d : $l, $c, $h, $targetText);
+
+        $tokens['--text'] = $text(0.95, 0.2, $nc * 0.5, $nh);
+        $tokens['--text-secondary'] = $text(0.84, 0.32, $nc * 0.6, $nh);
+        $tokens['--text-muted'] = $text(0.75, 0.42, $nc * 0.6, $nh);
+        $tokens['--border-subtle'] = $neutral($high ? 0.45 : 0.34, $high ? 0.69 : 0.86);
+        $tokens['--border'] = $paint($dark ? 0.46 : 0.55, $nc, $nh);
+        $tokens['--border-strong'] = $paint($dark ? 0.64 : 0.43, $nc, $nh, $high ? 5.5 : 4.0);
+        $tokens['--text-on-accent'] = $ink;
+        $tokens['--on-secondary'] = $ink;
+        $tokens['--on-danger'] = $ink;
+        $tokens['--accent-text'] = $text(0.8, 0.46, $chroma, $this->accentHue);
+        $tokens['--secondary-text'] = $text(0.77, 0.46, 0.12, $secondaryHue);
+        $tokens['--secondary-border'] = $paint($dark ? 0.45 : 0.68, 0.085, $secondaryHue);
+
+        foreach ($status as $key => [$h, $c]) {
+            $tokens['--' . $key] = $text($key === 'warning' ? 0.8 : 0.76, 0.46, $c, $h);
+            $tokens['--' . $key . '-border'] = $paint($dark ? 0.42 : 0.76, 0.09, $h);
+        }
+
+        $fills = [
+            ['accent', $this->accentHue, $chroma, $dark ? ($high ? 0.8 : 0.76) : ($high ? 0.42 : 0.52)],
+            ['secondary', $secondaryHue, 0.12, $dark ? 0.72 : 0.44],
+            ['danger', $status['danger'][0], $status['danger'][1], $dark ? 0.76 : 0.46],
+        ];
+        foreach ($fills as [$key, $h, $c, $lightness]) {
+            $base = '--' . $key;
+            $min = $key === 'danger' ? $targetText : $targetUi;
+            $step = $dark ? 0.06 : -0.06;
+            $tokens[$base] = $paint($lightness, $c, $h, $min, true);
+            $tokens[$base . '-hover'] = $paint($lightness + $step, $c, $h, $min, true);
+            $tokens[$base . '-active'] = $paint($lightness + ($dark ? -$step : 2.0 * $step), $c, $h, $min, true);
+        }
+
+        $tokens['--focus'] = $tokens['--accent-text'];
+
+        $syntax = [
+            'bg' => 'bg',
+            'text' => 'text',
+            'keyword' => 'accent-text',
+            'string' => 'secondary-text',
+            'comment' => 'text-muted',
+            'function' => 'warning',
+            'number' => 'info',
+            'punctuation' => 'text-secondary',
+            'variable' => 'text',
+            'tag' => 'danger',
+            'attribute' => 'success',
+        ];
+        foreach ($syntax as $name => $key) {
+            $tokens['--syntax-' . $name] = $tokens['--' . $key];
+        }
+
+        $tokens = array_merge($tokens, self::resolveSeries($this->accentHue, $dark, $paint));
+        $tokens['--surface-backdrop'] = $glass ? 'blur(14px) saturate(1.2)' : 'none';
+
+        $composedSurface = self::formatHex(self::composeRgb(self::parseHex($tokens['--surface']), $bgRgb));
         $report = [
-            'text_on_bg' => self::measure($text, $bg, $textTarget),
-            'text_secondary_on_bg' => self::measure($textSecondary, $bg, $textTarget),
-            'text_muted_on_surface' => self::measure($textMuted, $surface, $mutedTarget),
-            'text_on_accent' => self::measure($textOnAccent, $accent, $textTarget),
-            'accent_text_on_bg' => self::measure($accentText, $bg, $textTarget),
-            'border_on_bg' => self::measure($border, $bg, $borderTarget),
+            'text_on_bg' => self::measure($tokens['--text'], $bg, $targetText),
+            'text_secondary_on_bg' => self::measure($tokens['--text-secondary'], $bg, $targetText),
+            'text_muted_on_surface' => self::measure($tokens['--text-muted'], $composedSurface, $targetMuted),
+            'text_on_accent' => self::measure($tokens['--text-on-accent'], $tokens['--accent'], $targetText),
+            'accent_text_on_bg' => self::measure($tokens['--accent-text'], $bg, $targetText),
+            'border_on_bg' => self::measure($tokens['--border'], $bg, $targetUi),
         ];
 
         return ['tokens' => $tokens, 'report' => $report];
     }
 
     /**
-     * Adjusts an accent fill if necessary (especially under AAA `7.0:1` high contrast) so both
-     * `accent` against `bg` and `textOnAccent` against `accent` satisfy their WCAG targets.
+     * Rotates the six perceptual data-visualization series so `--viz-1` starts at the anchor
+     * closest to the brand accent hue while keeping series order stable across light/dark modes.
      *
-     * @return array{0: string, 1: string}
+     * @param callable(float, float, float, ?float=, bool=): string $paint
+     *
+     * @return array<string, string>
      */
-    private static function resolveAccentAndInk(
-        string $accentHex,
-        float $chroma,
-        float $hue,
-        string $bgHex,
-        float $textTarget,
-        float $borderTarget,
-        bool $isDark,
-    ): array {
-        $darkInk = '#0b0a09';
-        $lightInk = '#ffffff';
+    private static function resolveSeries(float $hue, bool $dark, callable $paint): array
+    {
+        $anchors = [85.0, 255.0, 170.0, 350.0, 215.0, 45.0];
+        $colors = $dark ? [
+            [0.895, 0.2, 100.0],
+            [0.645, 0.175, 270.0],
+            [0.895, 0.15, 175.0],
+            [0.665, 0.175, 5.0],
+            [0.775, 0.1, 230.0],
+            [0.765, 0.125, 60.0],
+        ] : [
+            [0.51, 0.2, 90.0],
+            [0.52, 0.2, 270.0],
+            [0.41, 0.175, 180.0],
+            [0.53, 0.2, 345.0],
+            [0.29, 0.175, 230.0],
+            [0.3, 0.15, 30.0],
+        ];
 
-        $pickInk = static function (string $fill) use ($darkInk, $lightInk): string {
-            $darkRatio = self::contrastRatio($darkInk, $fill);
-            $lightRatio = self::contrastRatio($lightInk, $fill);
-
-            return $darkRatio >= $lightRatio ? $darkInk : $lightInk;
-        };
-
-        $ink = $pickInk($accentHex);
-        if (self::contrastRatio($ink, $accentHex) >= $textTarget) {
-            return [$accentHex, $ink];
-        }
-
-        // Sweep candidate lightnesses toward the brighter end (dark mode) or darker end (light mode)
-        // until both `ink on accent >= textTarget` and `accent on bg >= borderTarget`.
-        $steps = 28;
-        for ($i = 0; $i <= $steps; $i++) {
-            $t = $i / $steps;
-            $candidateL = $isDark ? (0.76 + 0.22 * $t) : (0.50 - 0.36 * $t);
-            $candidateC = $chroma * (1.0 - 0.45 * $t);
-            $candidate = self::oklchToHex($candidateL, $candidateC, $hue);
-            $candidateInk = $pickInk($candidate);
-
-            if (
-                self::contrastRatio($candidateInk, $candidate) >= $textTarget
-                && self::contrastRatio($candidate, $bgHex) >= $borderTarget
-            ) {
-                return [$candidate, $candidateInk];
+        $distance = static fn (float $anchor): float => abs(fmod($anchor - $hue + 540.0, 360.0) - 180.0);
+        $first = 0;
+        foreach ($anchors as $index => $anchor) {
+            if ($distance($anchor) < $distance($anchors[$first])) {
+                $first = $index;
             }
         }
 
-        $fallbackAccent = $isDark ? '#f5f5f5' : '#171717';
-
-        return [$fallbackAccent, $pickInk($fallbackAccent)];
-    }
-
-    /**
-     * Deterministically moves OKLCH lightness (and gently reduces chroma if needed at the extreme)
-     * until the resulting `#rrggbb` reaches `$minRatio` against `$bgHex`.
-     */
-    private static function ensureContrast(
-        float $initialL,
-        float $chroma,
-        float $hue,
-        string $bgHex,
-        float $minRatio,
-        bool $preferLighter,
-    ): string {
-        $initial = self::oklchToHex($initialL, $chroma, $hue);
-        if (self::contrastRatio($initial, $bgHex) >= $minRatio) {
-            return $initial;
+        $tokens = [];
+        $count = \count($colors);
+        for ($i = 0; $i < $count; $i++) {
+            [$l, $c, $h] = $colors[($i + $first) % $count];
+            $key = '--viz-' . ($i + 1);
+            $tokens[$key] = $paint($l, $c, $h);
+            $tokens[$key . '-active'] = $paint($l + ($dark ? 0.045 : -0.045), $c, $h);
         }
 
-        // First try moving lightness along the preferred direction while preserving chroma.
-        $low = $preferLighter ? $initialL : 0.0;
-        $high = $preferLighter ? 1.0 : $initialL;
-        $best = null;
-
-        for ($i = 0; $i < 18; $i++) {
-            $mid = ($low + $high) * 0.5;
-            $hex = self::oklchToHex($mid, $chroma, $hue);
-            if (self::contrastRatio($hex, $bgHex) >= $minRatio) {
-                $best = $hex;
-                if ($preferLighter) {
-                    $high = $mid;
-                } else {
-                    $low = $mid;
-                }
-            } else {
-                if ($preferLighter) {
-                    $low = $mid;
-                } else {
-                    $high = $mid;
-                }
-            }
-        }
-
-        if ($best !== null) {
-            return $best;
-        }
-
-        // Fallback: gently desaturate toward pure white or pure black if saturated gamut capped lightness.
-        $extremeL = $preferLighter ? 0.99 : 0.02;
-        for ($step = 1; $step <= 10; $step++) {
-            $hex = self::oklchToHex($extremeL, $chroma * (1.0 - $step * 0.1), $hue);
-            if (self::contrastRatio($hex, $bgHex) >= $minRatio) {
-                return $hex;
-            }
-        }
-
-        return $preferLighter ? '#ffffff' : '#000000';
+        return $tokens;
     }
 
     /**
@@ -566,23 +533,33 @@ final readonly class SafeThemeMorph
      */
     private function resolveSpacing(): array
     {
-        $factor = match ($this->density) {
+        $k = match ($this->density) {
             'compact' => 0.8,
             'spacious' => 1.25,
             default => 1.0,
         };
 
-        $scale = static fn (float $rem): string => rtrim(rtrim(sprintf('%.4f', $rem * $factor), '0'), '.') . 'rem';
-
-        return [
-            '--space-1' => $scale(0.25),
-            '--space-2' => $scale(0.5),
-            '--space-3' => $scale(0.75),
-            '--space-4' => $scale(1.0),
-            '--space-5' => $scale(1.25),
-            '--space-6' => $scale(1.5),
-            '--space-8' => $scale(2.0),
+        $tokens = [
+            '--control-min' => sprintf('max(%dpx, %s)', (int) round(40.0 * $k), self::formatRem(2.5 * $k)),
         ];
+
+        $steps = [
+            '0_5' => 0.5,
+            '1' => 1.0,
+            '1_5' => 1.5,
+            '2' => 2.0,
+            '3' => 3.0,
+            '4' => 4.0,
+            '5' => 5.0,
+            '6' => 6.0,
+            '7' => 7.0,
+            '8' => 8.0,
+        ];
+        foreach ($steps as $label => $step) {
+            $tokens['--space-' . $label] = self::formatRem($k * $step / 4.0);
+        }
+
+        return $tokens;
     }
 
     /**
@@ -590,48 +567,29 @@ final readonly class SafeThemeMorph
      */
     private function resolveRadii(): array
     {
-        $radii = match ($this->radius) {
-            'none' => [
-                '--radius-xs' => '0',
-                '--radius-sm' => '0',
-                '--radius-base' => '0',
-                '--radius-md' => '0',
-                '--radius-lg' => '0',
-                '--radius-xl' => '0',
-            ],
-            'rounded' => [
-                '--radius-xs' => '0.375rem',
-                '--radius-sm' => '0.5rem',
-                '--radius-base' => '0.75rem',
-                '--radius-md' => '1rem',
-                '--radius-lg' => '1.25rem',
-                '--radius-xl' => '1.75rem',
-            ],
-            'pill' => [
-                '--radius-xs' => '0.5rem',
-                '--radius-sm' => '0.75rem',
-                '--radius-base' => '9999px',
-                '--radius-md' => '1.25rem',
-                '--radius-lg' => '1.75rem',
-                '--radius-xl' => '2.25rem',
-            ],
-            default => [
-                '--radius-xs' => '0.25rem',
-                '--radius-sm' => '0.375rem',
-                '--radius-base' => '0.5rem',
-                '--radius-md' => '0.625rem',
-                '--radius-lg' => '0.875rem',
-                '--radius-xl' => '1.25rem',
-            ],
+        $tokens = [
+            '--border-width' => match ($this->borderWeight) {
+                'hairline' => '0.5px',
+                'strong' => '2px',
+                default => '1px',
+            },
+        ];
+
+        $steps = match ($this->radius) {
+            'none' => [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+            'rounded' => [0.375, 0.5, 0.75, 1.0, 1.25, 1.75, 2.25],
+            'pill' => [0.5, 0.75, '9999px', 1.25, 1.75, 2.25, 2.75],
+            default => [0.25, 0.375, 0.5, 0.625, 0.875, 1.25, 1.75],
         };
 
-        $radii['--border-width'] = match ($this->borderWeight) {
-            'hairline' => '0.5px',
-            'strong' => '2px',
-            default => '1px',
-        };
+        foreach (['xs', 'sm', 'base', 'md', 'lg', 'xl', '2xl'] as $index => $size) {
+            $step = $steps[$index];
+            $tokens['--radius-' . $size] = \is_string($step)
+                ? $step
+                : ($step > 0.0 ? self::formatRem($step) : '0');
+        }
 
-        return $radii;
+        return $tokens;
     }
 
     /**
@@ -639,23 +597,25 @@ final readonly class SafeThemeMorph
      */
     private function resolveTypography(): array
     {
-        [$heading, $body, $mono] = match ($this->fontPreset) {
-            'system-sans' => [
-                'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
-                'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
-                'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
-            ],
-            'editorial-serif' => [
-                'Georgia, "Iowan Old Style", "Times New Roman", serif',
-                'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
-                'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
-            ],
-            default => [
-                "'Space Grotesk', system-ui, sans-serif",
-                "'Space Grotesk', system-ui, sans-serif",
-                "'Space Mono', ui-monospace, monospace",
-            ],
-        };
+        $grotesk = $this->fontPreset === 'grotesk-mono';
+        $editorial = $this->fontPreset === 'editorial-serif';
+
+        $body = $grotesk
+            ? "'Space Grotesk', system-ui, sans-serif"
+            : 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+        $serif = $editorial
+            ? 'Georgia, "Iowan Old Style", "Times New Roman", serif'
+            : $body;
+        $mono = $grotesk
+            ? "'Space Mono', ui-monospace, monospace"
+            : 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+
+        $tokens = [
+            '--font-heading' => $editorial ? $serif : $body,
+            '--font-body' => $body,
+            '--font-serif' => $serif,
+            '--font-mono' => $mono,
+        ];
 
         $factor = match ($this->typeScale) {
             'sm' => 0.92,
@@ -663,19 +623,24 @@ final readonly class SafeThemeMorph
             default => 1.0,
         };
 
-        $size = static fn (float $rem): string => rtrim(rtrim(sprintf('%.4f', $rem * $factor), '0'), '.') . 'rem';
-
-        return [
-            '--font-heading' => $heading,
-            '--font-body' => $body,
-            '--font-mono' => $mono,
-            '--text-xs' => $size(0.75),
-            '--text-sm' => $size(0.875),
-            '--text-base' => $size(1.0),
-            '--text-lg' => $size(1.125),
-            '--text-xl' => $size(1.25),
-            '--text-2xl' => $size(1.5),
+        $sizes = [
+            '2xs' => 11,
+            'xs' => 12,
+            'sm' => 14,
+            'base' => 16,
+            'lg' => 18,
+            'xl' => 20,
+            '2xl' => 24,
+            '3xl' => 30,
+            '4xl' => 38,
+            '5xl' => 48,
+            '6xl' => 60,
         ];
+        foreach ($sizes as $name => $px) {
+            $tokens['--text-' . $name] = self::formatRem($px * $factor / 16.0);
+        }
+
+        return $tokens;
     }
 
     /**
@@ -692,14 +657,20 @@ final readonly class SafeThemeMorph
         ];
 
         if ($this->reducedMotion) {
-            $tokens['--dur-fast'] = '0ms';
-            $tokens['--dur-base'] = '0ms';
-            $tokens['--dur-moderate'] = '0ms';
-            $tokens['--dur-slow'] = '0ms';
-            $tokens['--dur-deliberate'] = '0ms';
+            foreach (['fast', 'base', 'moderate', 'slow', 'deliberate'] as $key) {
+                $tokens['--dur-' . $key] = '0ms';
+            }
+            foreach (['tight', 'base', 'loose'] as $key) {
+                $tokens['--stagger-' . $key] = '0ms';
+            }
         }
 
         return $tokens;
+    }
+
+    private static function formatRem(float $value): string
+    {
+        return rtrim(rtrim(sprintf('%.4f', round($value, 4, \PHP_ROUND_HALF_UP)), '0'), '.') . 'rem';
     }
 
     /**
@@ -750,22 +721,78 @@ final readonly class SafeThemeMorph
 
     private static function linearToSrgbByte(float $channel): int
     {
-        $clamped = max(0.0, min(1.0, $channel));
-        $gamma = $clamped <= 0.0031308
-            ? 12.92 * $clamped
-            : 1.055 * ($clamped ** (1.0 / 2.4)) - 0.055;
+        $gamma = $channel <= 0.0031308
+            ? 12.92 * $channel
+            : 1.055 * ($channel ** (1.0 / 2.4)) - 0.055;
 
-        return (int) round(max(0.0, min(1.0, $gamma)) * 255.0);
+        return (int) round(255.0 * max(0.0, min(1.0, $gamma)));
     }
 
     private static function relativeLuminance(string $hex): float
     {
+        return self::luminanceRgb(self::parseHex($hex));
+    }
+
+    /**
+     * @return array{r: int, g: int, b: int, a: float}
+     */
+    private static function parseHex(string $hex): array
+    {
         $clean = ltrim($hex, '#');
-        $r = self::srgbByteToLinear((int) hexdec(substr($clean, 0, 2)));
-        $g = self::srgbByteToLinear((int) hexdec(substr($clean, 2, 2)));
-        $b = self::srgbByteToLinear((int) hexdec(substr($clean, 4, 2)));
+        $r = (int) hexdec(substr($clean, 0, 2));
+        $g = (int) hexdec(substr($clean, 2, 2));
+        $b = (int) hexdec(substr($clean, 4, 2));
+        $a = \strlen($clean) >= 8 ? ((int) hexdec(substr($clean, 6, 2))) / 255.0 : 1.0;
+
+        return ['r' => $r, 'g' => $g, 'b' => $b, 'a' => $a];
+    }
+
+    /**
+     * @param array{r: int, g: int, b: int, a: float} $color
+     * @param array{r: int, g: int, b: int, a: float} $base
+     *
+     * @return array{r: int, g: int, b: int, a: float}
+     */
+    private static function composeRgb(array $color, array $base): array
+    {
+        if ($color['a'] === 1.0) {
+            return $color;
+        }
+
+        return [
+            'r' => (int) round($color['r'] * $color['a'] + $base['r'] * (1.0 - $color['a'])),
+            'g' => (int) round($color['g'] * $color['a'] + $base['g'] * (1.0 - $color['a'])),
+            'b' => (int) round($color['b'] * $color['a'] + $base['b'] * (1.0 - $color['a'])),
+            'a' => 1.0,
+        ];
+    }
+
+    /**
+     * @param array{r: int, g: int, b: int, a: float} $color
+     */
+    private static function formatHex(array $color): string
+    {
+        return sprintf('#%02x%02x%02x', $color['r'], $color['g'], $color['b']);
+    }
+
+    /**
+     * @param array{r: int, g: int, b: int, a: float} $color
+     */
+    private static function luminanceRgb(array $color): float
+    {
+        $r = self::srgbByteToLinear($color['r']);
+        $g = self::srgbByteToLinear($color['g']);
+        $b = self::srgbByteToLinear($color['b']);
 
         return 0.2126 * $r + 0.7152 * $g + 0.0722 * $b;
+    }
+
+    private static function ratioFromLuminance(float $a, float $b): float
+    {
+        $lighter = max($a, $b);
+        $darker = min($a, $b);
+
+        return ($lighter + 0.05) / ($darker + 0.05);
     }
 
     private static function srgbByteToLinear(int $byte): float

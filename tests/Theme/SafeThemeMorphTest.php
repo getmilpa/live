@@ -72,15 +72,63 @@ final class SafeThemeMorphTest extends TestCase
         self::assertStringStartsWith('@layer milpa.tokens {', $css);
         self::assertStringContainsString('[data-theme="light"]', $css);
         self::assertStringContainsString('--dur-base: 0ms;', $css);
+        self::assertStringContainsString('--stagger-tight: 0ms;', $css);
+        self::assertStringContainsString('--stagger-base: 0ms;', $css);
+        self::assertStringContainsString('--stagger-loose: 0ms;', $css);
         self::assertStringContainsString('--border-width: 2px;', $css);
         self::assertStringContainsString('--sidebar-w: 4.5rem;', $css);
+        self::assertStringContainsString('--control-min: max(32px, 2rem);', $css);
+        self::assertStringContainsString('--radius-2xl: 2.25rem;', $css);
+        self::assertStringContainsString('--font-serif:', $css);
+        self::assertStringContainsString('--text-2xs:', $css);
+        self::assertStringContainsString('--text-6xl:', $css);
+        self::assertStringContainsString('--secondary:', $css);
+        self::assertStringContainsString('--syntax-keyword:', $css);
+        self::assertStringContainsString('--viz-1:', $css);
         self::assertStringNotContainsString('url(', $css);
         self::assertStringNotContainsString('<script', $css);
+
+        self::assertSame([
+            'data-theme' => 'light',
+            'data-density' => 'compact',
+            'data-contrast' => 'high',
+            'data-nav-style' => 'rail',
+            'data-reduced-motion' => 'true',
+        ], $theme->htmlAttributes());
 
         $tui = $theme->toTuiPalette();
         self::assertSame('light', $tui['mode']);
         self::assertMatchesRegularExpression('/^#[0-9a-f]{6}$/', $tui['accent']);
+        self::assertMatchesRegularExpression('/^#[0-9a-f]{6}$/', $tui['surface']);
         self::assertSame($theme->toArray(), SafeThemeMorph::fromArray($theme->toArray())->toArray());
+    }
+
+    public function testGlassModeEmitsTranslucentSurfacesWithOpaqueBgAndBackdrop(): void
+    {
+        $glass = SafeThemeMorph::fromArray([
+            'mode' => 'dark',
+            'density' => 'spacious',
+            'contrast' => 'standard',
+            'palette' => ['accentHue' => 210, 'accentChroma' => 'balanced', 'neutralTint' => 'cool'],
+            'geometry' => ['radius' => 'rounded', 'borderWeight' => 'hairline'],
+        ]);
+
+        $tokens = $glass->tokens();
+        self::assertMatchesRegularExpression('/^#[0-9a-f]{6}$/', $tokens['--bg']);
+        self::assertMatchesRegularExpression('/^#[0-9a-f]{6}cc$/', $tokens['--surface']);
+        self::assertMatchesRegularExpression('/^#[0-9a-f]{6}d9$/', $tokens['--surface-raised']);
+        self::assertMatchesRegularExpression('/^#[0-9a-f]{6}ee$/', $tokens['--overlay']);
+        self::assertSame('blur(14px) saturate(1.2)', $tokens['--surface-backdrop']);
+        self::assertSame('0.1563rem', $tokens['--space-0_5']);
+        self::assertSame('max(50px, 3.125rem)', $tokens['--control-min']);
+
+        // TUI projection always collapses translucent surfaces onto opaque --bg as #rrggbb.
+        $tui = $glass->toTuiPalette();
+        self::assertMatchesRegularExpression('/^#[0-9a-f]{6}$/', $tui['surface']);
+
+        foreach ($glass->contrastReport() as $metrics) {
+            self::assertTrue($metrics['passes']);
+        }
     }
 
     public function testRefusesUnknownKeysCssInjectionAndOutOfRangeHue(): void

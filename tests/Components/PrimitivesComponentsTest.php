@@ -39,20 +39,23 @@ final class PrimitivesComponentsTest extends TestCase
 
         $stack = (new StackComponent())->mount([
             'direction' => 'horizontal',
-            'gap' => 'lg',
-            'align' => 'center',
-            'justify' => 'between',
+            'gap' => 'xl',
+            'align' => 'baseline',
+            'justify' => 'evenly',
             'wrap' => 'true',
             'dividers' => 1,
         ], $ctx);
         self::assertSame('horizontal', $stack->meta['direction']);
-        self::assertSame('lg', $stack->meta['gap']);
+        self::assertSame('xl', $stack->meta['gap']);
+        self::assertSame('baseline', $stack->meta['align']);
+        self::assertSame('evenly', $stack->meta['justify']);
         self::assertTrue($stack->meta['wrap']);
         self::assertTrue($stack->meta['dividers']);
 
-        $badge = (new BadgeComponent())->mount(['label' => 'Active', 'tone' => 'invalid-tone', 'dot' => true], $ctx);
+        $badge = (new BadgeComponent())->mount(['label' => 'Active', 'tone' => 'invalid-tone', 'size' => 'sm', 'dot' => true], $ctx);
         self::assertSame('Active', $badge->meta['label']);
         self::assertSame('neutral', $badge->meta['tone']);
+        self::assertSame('sm', $badge->meta['size']);
         self::assertTrue($badge->meta['dot']);
 
         $callout = (new CalloutComponent())->mount(['title' => 'Overdue', 'body' => 'Check billing.', 'tone' => 'danger'], $ctx);
@@ -63,10 +66,11 @@ final class PrimitivesComponentsTest extends TestCase
     public function testProgressClampsValuesAndHandlesSetValue(): void
     {
         $component = new ProgressComponent();
-        $state = $component->mount(['label' => 'Workout', 'value' => 150, 'max' => 100, 'tone' => 'success'], new ComponentContext('prog-1'));
+        $state = $component->mount(['label' => 'Workout', 'value' => 150, 'max' => 100, 'tone' => 'success', 'size' => 'lg'], new ComponentContext('prog-1'));
 
         self::assertSame(100.0, $state->data['value']);
         self::assertSame(100.0, $state->data['max']);
+        self::assertSame('lg', $state->meta['size']);
 
         $updated = $component->handle(new InteractionRequest(
             componentId: 'prog-1',
@@ -85,6 +89,9 @@ final class PrimitivesComponentsTest extends TestCase
         $component = new TabsComponent();
         $state = $component->mount([
             'variant' => 'pill',
+            'size' => 'sm',
+            'orientation' => 'vertical',
+            'busy' => true,
             'tabs' => [
                 ['id' => 'overview', 'label' => 'Overview', 'content' => 'Summary'],
                 ['id' => 'prs', 'label' => 'PRs', 'content' => '1RM history', 'badge' => '4'],
@@ -94,6 +101,9 @@ final class PrimitivesComponentsTest extends TestCase
 
         self::assertSame('overview', $state->data['activeTab']);
         self::assertSame('pill', $state->meta['variant']);
+        self::assertSame('sm', $state->meta['size']);
+        self::assertSame('vertical', $state->meta['orientation']);
+        self::assertTrue($state->meta['busy']);
 
         $selected = $component->handle(new InteractionRequest(
             componentId: 'tabs-1',
@@ -128,8 +138,15 @@ final class PrimitivesComponentsTest extends TestCase
     public function testDisclosureTogglesAndAcceptsExplicitOpenState(): void
     {
         $component = new DisclosureComponent();
-        $state = $component->mount(['title' => 'Advanced metrics', 'body' => 'RPE & tonnage'], new ComponentContext('disc-1'));
+        $state = $component->mount([
+            'title' => 'Advanced metrics',
+            'body' => 'RPE & tonnage',
+            'name' => 'profile-accordion',
+            'appearance' => 'card',
+        ], new ComponentContext('disc-1'));
         self::assertFalse($state->data['open']);
+        self::assertSame('profile-accordion', $state->meta['name']);
+        self::assertSame('card', $state->meta['appearance']);
 
         $opened = $component->handle(new InteractionRequest(
             componentId: 'disc-1',

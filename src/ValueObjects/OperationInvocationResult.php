@@ -35,6 +35,8 @@ final readonly class OperationInvocationResult
     }
 
     /**
+     * Builds a successful operation invocation result carrying the handler's returned data.
+     *
      * @param array<string, mixed> $data
      */
     public static function ok(array $data = []): self
@@ -43,6 +45,8 @@ final readonly class OperationInvocationResult
     }
 
     /**
+     * Builds a refused or failed operation invocation result with HTTP status, machine code, and details.
+     *
      * @param array<string, mixed> $errors
      */
     public static function refused(int $statusCode, string $code, string $message, array $errors = []): self

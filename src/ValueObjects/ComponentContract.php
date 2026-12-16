@@ -79,11 +79,19 @@ final readonly class ComponentContract
         }
 
         $spec = \is_array($spec) ? $spec : [];
+        $summary = $spec['summary'] ?? '';
+        $mutating = $spec['mutating'] ?? false;
+        $namedTarget = $spec['namedTarget'] ?? null;
         $scopeBy = $spec['scopeBy'] ?? null;
+        $invokes = $spec['invokes'] ?? null;
         $payload = $spec['payload'] ?? null;
 
         return new ActionContract(
+            summary: \is_string($summary) ? $summary : '',
+            mutating: $mutating === true,
+            namedTarget: \is_string($namedTarget) && $namedTarget !== '' ? $namedTarget : null,
             scopeBy: \is_string($scopeBy) && $scopeBy !== '' ? $scopeBy : null,
+            invokes: \is_string($invokes) && $invokes !== '' ? $invokes : null,
             payload: \is_array($payload) ? $payload : [],
         );
     }

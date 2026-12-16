@@ -27,5 +27,6 @@ enum RenderTarget: string
 {
     case HTML = 'html';
     case TUI = 'tui';
+    /** @deprecated Unimplemented render target; scheduled for removal in v1.0 (greenhouse decisions/0213, 0650). */
     case ANSI = 'ansi';
 }

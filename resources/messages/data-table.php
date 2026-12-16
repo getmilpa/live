@@ -21,10 +21,12 @@ declare(strict_types=1);
 return [
     'en' => [
         'selected' => 'selected',
+        'selection' => 'Selection',
         'select_row' => 'Select %s',
     ],
     'es' => [
         'selected' => 'seleccionados',
+        'selection' => 'Selección',
         'select_row' => 'Seleccionar %s',
     ],
 ];

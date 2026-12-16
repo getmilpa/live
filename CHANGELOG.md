@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.27.0](https://github.com/getmilpa/live/compare/v0.26.0...v0.27.0) (2026-12-16)
+
+
+### Features
+
+* **live:** extract PropNormalizer, validate required fields on blur, sort keys with SORT_STRING, and deprecate MilpaCore ([#66](https://github.com/getmilpa/live/issues/66)) ([5f0033a](https://github.com/getmilpa/live/commit/5f0033a2308c4affb8c4b3826136cc32007a72b6))
+
 ## [0.26.0](https://github.com/getmilpa/live/compare/v0.25.1...v0.26.0) (2026-12-16)
 
 

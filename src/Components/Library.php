@@ -59,6 +59,12 @@ final class Library implements DeclaresComponents
             Form\InputComponent::class,
             Form\SelectComponent::class,
             Form\TextareaComponent::class,
+            Primitives\BadgeComponent::class,
+            Primitives\CalloutComponent::class,
+            Primitives\DisclosureComponent::class,
+            Primitives\ProgressComponent::class,
+            Primitives\StackComponent::class,
+            Primitives\TabsComponent::class,
             StateMachineComponent::class,
         ];
     }

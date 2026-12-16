@@ -21,6 +21,9 @@ namespace Milpa\Live\Support;
  * `milpa/core` actually satisfies them. Useful for a host application's own
  * diagnostics/health-check page, not consulted by milpa/live itself at
  * runtime.
+ *
+ * @deprecated Since 0.27.0 (greenhouse decisions/0650): query `Composer\InstalledVersions`
+ *             directly; this static class carries stale constraint metadata.
  */
 final class MilpaCore
 {

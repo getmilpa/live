@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Milpa\Live\Components\Form;
 
+use Milpa\Live\Support\PropNormalizer;
 use Milpa\Live\ValueObjects\ComponentContract;
 
 /**
@@ -66,42 +67,7 @@ final class SelectComponent extends AbstractFieldComponent
     {
         return [
             'placeholder' => (string) ($props['placeholder'] ?? ''),
-            'options' => $this->options($props['options'] ?? []),
+            'options' => PropNormalizer::options($props['options'] ?? []),
         ];
-    }
-
-    /**
-     * @return array<int, array{value: string, label: string, disabled?: bool}>
-     */
-    private function options(mixed $raw): array
-    {
-        if (is_string($raw)) {
-            $decoded = json_decode($raw, true);
-            $raw = is_array($decoded) ? $decoded : [];
-        }
-
-        if (!is_array($raw)) {
-            return [];
-        }
-
-        $options = [];
-        foreach ($raw as $key => $option) {
-            if (is_array($option)) {
-                $options[] = [
-                    'value' => (string) ($option['value'] ?? $key),
-                    'label' => (string) ($option['label'] ?? $option['value'] ?? $key),
-                    'disabled' => $this->boolProp($option['disabled'] ?? false),
-                ];
-                continue;
-            }
-
-            $options[] = [
-                'value' => (string) $key,
-                'label' => (string) $option,
-                'disabled' => false,
-            ];
-        }
-
-        return $options;
     }
 }

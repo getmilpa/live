@@ -17,6 +17,7 @@ namespace Milpa\Live\Components\Form;
 use Milpa\Interfaces\Event\MilpaEventDispatcherInterface;
 use Milpa\Live\Contracts\Component\ComponentDefinitionInterface;
 use Milpa\Live\Events\LiveEventEmitter;
+use Milpa\Live\Support\PropNormalizer;
 use Milpa\Live\ValueObjects\ComponentContext;
 use Milpa\Live\ValueObjects\ComponentContract;
 use Milpa\Live\ValueObjects\InteractionRequest;
@@ -133,15 +134,7 @@ abstract class AbstractFieldComponent implements ComponentDefinitionInterface
 
     protected function boolProp(mixed $value): bool
     {
-        if (is_bool($value)) {
-            return $value;
-        }
-
-        if (is_string($value)) {
-            return in_array(strtolower($value), ['', '1', 'true', 'yes', 'checked', 'required', 'disabled'], true);
-        }
-
-        return (bool) $value;
+        return PropNormalizer::bool($value, ['checked', 'required', 'disabled']);
     }
 
     private function change(InteractionRequest $request): InteractionResult
@@ -171,13 +164,30 @@ abstract class AbstractFieldComponent implements ComponentDefinitionInterface
     private function blur(InteractionRequest $request): InteractionResult
     {
         $state = $request->state;
+        $key = $this->valueKey();
+        $value = $state->data[$key] ?? ($key === 'checked' ? false : '');
+        $required = (bool) ($state->meta['required'] ?? false);
+        $error = $state->data['error'] ?? null;
+
+        if ($required && $error === null) {
+            $missing = $key === 'checked'
+                ? $value !== true
+                : trim((string) $value) === '';
+            if ($missing) {
+                $label = trim((string) ($state->meta['label'] ?? ''));
+                $error = $label !== '' ? "{$label} is required." : 'This field is required.';
+            }
+        }
 
         return new InteractionResult(
             state: new StateSnapshot(
                 componentId: $state->componentId,
                 componentName: $state->componentName,
                 version: $state->version,
-                data: array_merge($state->data, ['touched' => true]),
+                data: array_merge($state->data, [
+                    'touched' => true,
+                    'error' => $error,
+                ]),
                 meta: $state->meta,
             ),
             effects: [['type' => 'persist']],

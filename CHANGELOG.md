@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.29.1](https://github.com/getmilpa/live/compare/v0.29.0...v0.29.1) (2026-12-17)
+
+
+### Bug Fixes
+
+* enforce JSON Schema formats in SchemaFormParser/FormBinder and support currency minorUnits ([#72](https://github.com/getmilpa/live/issues/72)) ([6a170be](https://github.com/getmilpa/live/commit/6a170be98d5f76727d1bc0788941c78db5080837))
+
 ## [0.29.0](https://github.com/getmilpa/live/compare/v0.28.0...v0.29.0) (2026-12-16)
 
 

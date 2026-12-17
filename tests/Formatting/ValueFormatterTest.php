@@ -34,6 +34,10 @@ final class ValueFormatterTest extends TestCase
             'decimalSep' => ',',
         ]));
         self::assertSame('—', ValueFormatter::format('not-a-number', 'currency'));
+        self::assertSame('$24.50', ValueFormatter::format(2450, FormatterId::Currency, ['currency' => 'USD', 'minorUnits' => true]));
+        self::assertSame('-$24.50', ValueFormatter::format(-2450, FormatterId::Currency, ['currency' => 'USD', 'minorUnits' => true]));
+        self::assertSame('$24.50', ValueFormatter::format(2450, FormatterId::Currency, ['currency' => 'USD', 'divisor' => 100]));
+        self::assertSame('¥500', ValueFormatter::format(500, FormatterId::Currency, ['currency' => 'JPY', 'symbol' => '¥', 'decimals' => 0, 'minorUnits' => true]));
         self::assertSame('12,345 kg', ValueFormatter::format(12345, 'number', ['suffix' => ' kg']));
     }
 

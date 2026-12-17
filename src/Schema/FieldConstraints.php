@@ -28,6 +28,7 @@ final readonly class FieldConstraints
         public ?int $maxLength = null,
         public ?RegexPattern $pattern = null,
         public ?array $enumOptions = null,
+        public ?string $format = null,
     ) {
     }
 }

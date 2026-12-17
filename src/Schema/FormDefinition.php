@@ -38,21 +38,28 @@ final readonly class FormDefinition
             // was constructed with a non-list $fields; the @param list<> is a promise, not a
             // runtime guarantee, so the redundancy hint below is expected and silenced narrowly.
             // @phpstan-ignore arrayValues.list
-            'fields' => array_values(array_map(static fn (FormField $f): array => [
-                'name' => $f->name,
-                'type' => $f->type->value,
-                'label' => $f->label,
-                'required' => $f->required,
-                'default' => $f->default,
-                'constraints' => [
+            'fields' => array_values(array_map(static function (FormField $f): array {
+                $constraints = [
                     'min' => $f->constraints->min,
                     'max' => $f->constraints->max,
                     'minLength' => $f->constraints->minLength,
                     'maxLength' => $f->constraints->maxLength,
                     'pattern' => $f->constraints->pattern?->raw,
                     'enumOptions' => $f->constraints->enumOptions,
-                ],
-            ], $this->fields)),
+                ];
+                if ($f->constraints->format !== null) {
+                    $constraints['format'] = $f->constraints->format;
+                }
+
+                return [
+                    'name' => $f->name,
+                    'type' => $f->type->value,
+                    'label' => $f->label,
+                    'required' => $f->required,
+                    'default' => $f->default,
+                    'constraints' => $constraints,
+                ];
+            }, $this->fields)),
         ];
     }
 
@@ -74,7 +81,7 @@ final readonly class FormDefinition
         /** @var array<array<string, mixed>> $rawFields */
         $rawFields = $data['fields'];
         $fields = array_values(array_map(static function (array $f): FormField {
-            /** @var array{min: int|float|null, max: int|float|null, minLength: int|null, maxLength: int|null, pattern: string|null, enumOptions: list<int|float|string>|null} $c */
+            /** @var array{min: int|float|null, max: int|float|null, minLength: int|null, maxLength: int|null, pattern: string|null, enumOptions: list<int|float|string>|null, format?: string|null} $c */
             $c = $f['constraints'];
 
             return new FormField(
@@ -90,6 +97,7 @@ final readonly class FormDefinition
                     maxLength: $c['maxLength'],
                     pattern: self::rehydratePattern($c['pattern'], (string) $f['name']),
                     enumOptions: $c['enumOptions'],
+                    format: isset($c['format']) && $c['format'] !== '' ? $c['format'] : null,
                 ),
             );
         }, $rawFields));

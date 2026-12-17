@@ -86,6 +86,9 @@ final class FormBinder
         if ($c->pattern !== null && ! $c->pattern->matches($value)) {
             $errors[] = new FieldError('pattern_mismatch', "{$field->label} has an invalid format.");
         }
+        if ($c->format !== null && ! self::matchesFormat($value, $c->format)) {
+            $errors[] = self::formatError($field->label, $c->format);
+        }
         if ($c->enumOptions !== null && ! self::inEnum($value, $c->enumOptions, $field->type)) {
             $errors[] = new FieldError('not_in_enum', "{$field->label} is not an allowed option.");
         }
@@ -147,6 +150,66 @@ final class FormBinder
         }
 
         return [$raw, [new FieldError('invalid_boolean', "{$field->label} must be a boolean.")]];
+    }
+
+    /**
+     * Validates closed JSON-Schema string formats with exact parity to `milpa/console`'s `SchemaCoercer`.
+     */
+    private static function matchesFormat(string $value, string $format): bool
+    {
+        return match ($format) {
+            'email' => filter_var($value, \FILTER_VALIDATE_EMAIL) !== false,
+            'uuid' => preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i', $value) === 1,
+            'date' => self::isValidDate($value),
+            'date-time' => self::isValidDateTime($value),
+            'uri' => preg_match('/^[a-z][a-z0-9+.-]*:/i', $value) === 1 && filter_var($value, \FILTER_VALIDATE_URL) !== false,
+            default => true,
+        };
+    }
+
+    private static function formatError(string $label, string $format): FieldError
+    {
+        return match ($format) {
+            'email' => new FieldError('invalid_email', "{$label} must be a valid email address."),
+            'uuid' => new FieldError('invalid_uuid', "{$label} must be a valid UUID."),
+            'date' => new FieldError('invalid_date', "{$label} must be a valid date (YYYY-MM-DD)."),
+            'date-time' => new FieldError('invalid_date_time', "{$label} must be a valid date and time."),
+            'uri' => new FieldError('invalid_uri', "{$label} must be a valid URI."),
+            default => new FieldError('invalid_format', "{$label} has an invalid {$format} format."),
+        };
+    }
+
+    private static function isValidDate(string $value): bool
+    {
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $value) !== 1) {
+            return false;
+        }
+        $parsed = \DateTimeImmutable::createFromFormat('!Y-m-d', $value);
+
+        return $parsed !== false && $parsed->format('Y-m-d') === $value;
+    }
+
+    private static function isValidDateTime(string $value): bool
+    {
+        if (preg_match('/^(\d{4}-\d{2}-\d{2})[T ](\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/i', $value, $matches) !== 1) {
+            return false;
+        }
+        if (! self::isValidDate($matches[1])) {
+            return false;
+        }
+        $hour = (int) $matches[2];
+        $minute = (int) $matches[3];
+        $second = (int) $matches[4];
+        if ($hour > 23 || $minute > 59 || $second > 59) {
+            return false;
+        }
+        try {
+            new \DateTimeImmutable($value);
+
+            return true;
+        } catch (\Throwable) {
+            return false;
+        }
     }
 
     /**

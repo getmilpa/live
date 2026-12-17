@@ -86,6 +86,13 @@ final class ValueFormatter
         $symbol = self::optionString($options, 'symbol', self::CURRENCY_SYMBOLS[$code] ?? ($code . ' '));
         $position = self::optionString($options, 'symbolPosition', 'prefix');
 
+        $divisor = self::toFloat($options['divisor'] ?? null);
+        if ($divisor !== null && $divisor > 0.0) {
+            $numeric /= $divisor;
+        } elseif (($options['minorUnits'] ?? false) === true && $decimals > 0) {
+            $numeric /= (float) (10 ** $decimals);
+        }
+
         $negative = $numeric < 0;
         $formatted = number_format(abs($numeric), $decimals, $decimalSep, $thousandsSep);
         $sign = $negative ? '-' : '';

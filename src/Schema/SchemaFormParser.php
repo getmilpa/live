@@ -69,6 +69,7 @@ final class SchemaFormParser
                     maxLength: self::intConstraint($prop, 'maxLength', $fieldName),
                     pattern: self::parsePattern($prop, $fieldName),
                     enumOptions: $enumOptions,
+                    format: self::parseFormat($prop, $type, $fieldName),
                 ),
             );
         }
@@ -173,6 +174,22 @@ final class SchemaFormParser
         } catch (InvalidSchemaException) {
             throw InvalidSchemaException::patternInvalid($field);
         }
+    }
+
+    /** @param array<string, mixed> $prop */
+    private static function parseFormat(array $prop, FieldType $type, string $field): ?string
+    {
+        if (! array_key_exists('format', $prop) || $prop['format'] === null) {
+            return null;
+        }
+        if ($type !== FieldType::Text) {
+            return null;
+        }
+        if (! is_string($prop['format']) || trim($prop['format']) === '') {
+            throw InvalidSchemaException::constraintInvalid($field, 'format');
+        }
+
+        return strtolower(trim($prop['format']));
     }
 
     private static function humanize(string $name): string

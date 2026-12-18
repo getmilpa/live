@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.29.2](https://github.com/getmilpa/live/compare/v0.29.1...v0.29.2) (2026-12-18)
+
+### Bug Fixes
+
+* Require `symfony/polyfill-mbstring` in production so `ValueFormatter` can change case and truncate UTF-8 text without native mbstring.
+
+## [0.29.1](https://github.com/getmilpa/live/compare/v0.29.0...v0.29.1) (2026-12-17)
+
+### Bug Fixes
+
+* Enforce JSON Schema formats for email addresses, dates, timestamps, URIs and UUIDs in `SchemaFormParser` and `FormBinder`. Support opt-in `minorUnits` and `divisor` scaling in `ValueFormatter::formatCurrency()`. ([#72](https://github.com/getmilpa/live/pull/72))
+
 ## [0.29.0](https://github.com/getmilpa/live/compare/v0.28.0...v0.29.0) (2026-12-16)
 
 

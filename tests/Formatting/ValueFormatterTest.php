@@ -86,6 +86,23 @@ final class ValueFormatterTest extends TestCase
         self::assertSame('águila', ValueFormatter::format('ÁGUILA', FormatterId::Lower));
     }
 
+    public function testStandaloneFormattersHaveAMultibyteFallback(): void
+    {
+        $manifest = json_decode((string) file_get_contents(\dirname(__DIR__, 2) . '/composer.json'), true, 512, \JSON_THROW_ON_ERROR);
+
+        self::assertArrayHasKey('symfony/polyfill-mbstring', $manifest['require']);
+    }
+
+    public function testCaseConversionAndTruncationRespectUtf8CharacterBoundaries(): void
+    {
+        $text = 'ÁRBOL DE CAFÉ';
+
+        self::assertSame('árbol de café', ValueFormatter::format($text, 'lower'));
+        self::assertSame($text, ValueFormatter::format('árbol de café', 'upper'));
+        self::assertSame('ÁRBOL…', ValueFormatter::format($text, 'truncate', ['max' => 6]));
+        self::assertSame($text, ValueFormatter::format($text, 'truncate', ['max' => 13]));
+    }
+
     public function testUnknownFormatterIsRefused(): void
     {
         $this->expectException(\InvalidArgumentException::class);

@@ -17,6 +17,7 @@ namespace Milpa\Live\Components\Primitives;
 use Milpa\Live\Components\Dashboard\AbstractDashboardComponent;
 use Milpa\Live\Events\LiveEventEmitter;
 use Milpa\Live\ValueObjects\ActionContract;
+use Milpa\Live\ValueObjects\ChildNode;
 use Milpa\Live\ValueObjects\ComponentContract;
 use Milpa\Live\ValueObjects\InteractionRequest;
 use Milpa\Live\ValueObjects\InteractionResult;
@@ -46,7 +47,21 @@ final class TabsComponent extends AbstractDashboardComponent
             designContract: '@milpa/design:components/milpa-tabs.contract.json',
             defaultTemplate: 'components/tabs.latte',
             propsSchema: [
-                'tabs' => ['type' => 'array', 'required' => true],
+                'tabs' => [
+                    'type' => 'array',
+                    'required' => true,
+                    'items' => [
+                        'type' => 'object',
+                        'properties' => [
+                            'id' => ['type' => 'string'],
+                            'label' => ['type' => 'string'],
+                            'content' => ['type' => 'string'],
+                            'badge' => ['type' => 'string'],
+                            'disabled' => ['type' => 'boolean'],
+                            'children' => ['type' => 'array', 'required' => false],
+                        ],
+                    ],
+                ],
                 'activeTab' => ['type' => 'string', 'required' => false],
                 'variant' => ['type' => 'string', 'default' => 'line', 'enum' => self::VARIANTS],
                 'size' => ['type' => 'string', 'default' => 'md', 'enum' => self::SIZES],
@@ -140,7 +155,7 @@ final class TabsComponent extends AbstractDashboardComponent
     }
 
     /**
-     * @return list<array{id: string, label: string, content: string, badge: string, disabled: bool}>
+     * @return list<array{id: string, label: string, content: string, badge: string, disabled: bool, children: list<array{component: string, props: array<string, mixed>, children: list<mixed>}>}>
      */
     private function normalizeTabs(mixed $raw): array
     {
@@ -160,12 +175,18 @@ final class TabsComponent extends AbstractDashboardComponent
             }
             $seen[$id] = true;
 
+            $children = [];
+            if (\array_key_exists('children', $item) && $item['children'] !== null) {
+                $children = ChildNode::normalizeList($item['children']);
+            }
+
             $tabs[] = [
                 'id' => $id,
                 'label' => (string) ($item['label'] ?? $id),
                 'content' => (string) ($item['content'] ?? ''),
                 'badge' => (string) ($item['badge'] ?? ''),
                 'disabled' => $this->boolProp($item['disabled'] ?? false),
+                'children' => $children,
             ];
         }
 
@@ -173,7 +194,7 @@ final class TabsComponent extends AbstractDashboardComponent
     }
 
     /**
-     * @param list<array{id: string, label: string, content: string, badge: string, disabled: bool}> $tabs
+     * @param list<array{id: string, label: string, content: string, badge: string, disabled: bool, children: list<array{component: string, props: array<string, mixed>, children: list<mixed>}>}> $tabs
      */
     private function resolveActiveTab(array $tabs, string $requested): string
     {

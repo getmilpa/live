@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.30.0](https://github.com/getmilpa/live/compare/v0.29.2...v0.30.0) (2026-12-22)
+
+
+### Features
+
+* add typed ChildNode trees to TabsComponent panels ([#77](https://github.com/getmilpa/live/issues/77)) ([e29f496](https://github.com/getmilpa/live/commit/e29f496152720b1b5b1235667efc1e599a7c1386))
+
 ## [0.29.2](https://github.com/getmilpa/live/compare/v0.29.1...v0.29.2) (2026-12-18)
 
 ### Bug Fixes

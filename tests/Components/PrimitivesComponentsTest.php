@@ -104,6 +104,9 @@ final class PrimitivesComponentsTest extends TestCase
         self::assertSame('sm', $state->meta['size']);
         self::assertSame('vertical', $state->meta['orientation']);
         self::assertTrue($state->meta['busy']);
+        self::assertSame([], $state->meta['tabs'][0]['children']);
+        self::assertSame([], $state->meta['tabs'][1]['children']);
+        self::assertSame([], $state->meta['tabs'][2]['children']);
 
         $selected = $component->handle(new InteractionRequest(
             componentId: 'tabs-1',

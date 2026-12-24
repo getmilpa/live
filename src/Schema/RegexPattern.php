@@ -26,9 +26,13 @@ final readonly class RegexPattern
     {
     }
 
-    /** Builds a RegexPattern from a raw string, throwing InvalidSchemaException if it does not compile. */
+    /** Builds a RegexPattern from a raw string, throwing InvalidSchemaException if it does not compile or carries PCRE delimiters. */
     public static function fromRaw(string $pattern): self
     {
+        if (self::isPcreDelimited($pattern)) {
+            throw InvalidSchemaException::patternInvalid('');
+        }
+
         $delimited = self::delimit($pattern);
 
         $failed = false;
@@ -64,8 +68,27 @@ final readonly class RegexPattern
         return $result === 1;
     }
 
+    private static function isPcreDelimited(string $pattern): bool
+    {
+        if (preg_match('/^([\/~#])(.+)\1([imsxuADUJ]*)$/s', $pattern, $match) !== 1) {
+            return false;
+        }
+        $delimiter = $match[1];
+        $body = $match[2];
+        $flags = $match[3];
+        if (preg_match('/(?<!\\\\)(?:\\\\\\\\)*' . preg_quote($delimiter, '/') . '/', $body) === 1) {
+            return false;
+        }
+
+        return $flags !== ''
+            || preg_match('/^(?:\^|\\\\A)|(?<!\\\\)(?:\\\\\\\\)*(?:\$|\\\\[zZ])$/', $body) === 1
+            || str_contains($body, '\\' . $delimiter);
+    }
+
     private static function delimit(string $raw): string
     {
-        return '/' . str_replace('/', '\\/', $raw) . '/';
+        $escaped = preg_replace('/((?:^|[^\\\\])(?:\\\\\\\\)*)\//', '$1\\/', $raw);
+
+        return '/' . ($escaped ?? str_replace('/', '\\/', $raw)) . '/u';
     }
 }

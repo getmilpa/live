@@ -55,4 +55,36 @@ final class RegexPatternTest extends TestCase
     {
         self::assertEquals(RegexPattern::fromRaw('^x$'), RegexPattern::fromRaw('^x$'));
     }
+
+    public function test_from_raw_preserves_escaped_slashes_and_unicode_parity(): void
+    {
+        $escaped = RegexPattern::fromRaw('^a\/b$');
+        self::assertTrue($escaped->matches('a/b'));
+        self::assertFalse($escaped->matches('a\\b'));
+
+        $unicode = RegexPattern::fromRaw('^[\p{L}]+$');
+        self::assertTrue($unicode->matches('café'));
+        self::assertFalse($unicode->matches('123'));
+
+        $pathSubstring = RegexPattern::fromRaw('/api/v1/i');
+        self::assertTrue($pathSubstring->matches('/api/v1/i'));
+    }
+
+    public function test_from_raw_rejects_pcre_delimited_patterns(): void
+    {
+        foreach ([
+            '/\A\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2})?Z?\z/',
+            '/^[a-z]+$/',
+            '/[a-z]+/i',
+            '~^\d{4}$~',
+            '/foo\/bar/',
+        ] as $delimited) {
+            try {
+                RegexPattern::fromRaw($delimited);
+                self::fail("Expected PCRE-delimited pattern '{$delimited}' to be rejected.");
+            } catch (InvalidSchemaException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
 }

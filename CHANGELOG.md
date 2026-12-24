@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.30.1](https://github.com/getmilpa/live/compare/v0.30.0...v0.30.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* **schema:** reject PCRE-delimited patterns in RegexPattern::compile() ([#80](https://github.com/getmilpa/live/issues/80)) ([314991a](https://github.com/getmilpa/live/commit/314991a132ffc7e69f966bd2eabac8c8ca20f336))
+
 ## [0.30.0](https://github.com/getmilpa/live/compare/v0.29.2...v0.30.0) (2026-12-22)
 
 

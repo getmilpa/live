@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.31.0](https://github.com/getmilpa/live/compare/v0.30.1...v0.31.0) (2026-12-27)
+
+
+### Features
+
+* **export:** add opt-in A2UI 1.0 and MCP Apps SEP-1865 exporters ([b042ed3](https://github.com/getmilpa/live/commit/b042ed3c14ea0ccdd695bbbd6f16ee9868ce1ea2))
+
 ## [0.30.1](https://github.com/getmilpa/live/compare/v0.30.0...v0.30.1) (2026-12-24)
 
 

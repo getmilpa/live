@@ -72,6 +72,18 @@ final readonly class SafeThemeMorph
     /** @var list<string> */
     private const CHROME_KEYS = ['navStyle', 'reducedMotion'];
 
+    /** @var array<string, array{0: float, 1: float}> */
+    private const STATUS_COLORS = [
+        'success' => [150.0, 0.14], 'warning' => [60.0, 0.15], 'danger' => [25.0, 0.17], 'info' => [245.0, 0.14],
+    ];
+
+    /** @var array<string, string> */
+    private const SYNTAX_MAP = [
+        'bg' => 'bg', 'text' => 'text', 'keyword' => 'accent-text', 'string' => 'secondary-text',
+        'comment' => 'text-muted', 'function' => 'warning', 'number' => 'info',
+        'punctuation' => 'text-secondary', 'variable' => 'text', 'tag' => 'danger', 'attribute' => 'success',
+    ];
+
     public function __construct(
         public string $mode = 'dark',
         public string $density = 'comfortable',
@@ -341,29 +353,54 @@ final readonly class SafeThemeMorph
             'cool' => [250.0, 0.015],
             default => [0.0, 0.0],
         };
-
         $chroma = match ($this->accentChroma) {
             'muted' => 0.09,
             'vivid' => 0.2,
             default => 0.145,
         };
 
+        // Glass mode is expressed through existing axes; --bg always stays opaque.
+        $glass = $this->neutralTint === 'cool' && $this->borderWeight === 'hairline';
+        $secondaryHue = 115.0 + 3.0 * sin($this->accentHue * M_PI / 180.0);
+        $tokens = $this->resolveSurfaceTokens($dark, $high, $nh, $nc, $chroma, $glass, $secondaryHue);
+
+        $bg = $tokens['--bg'];
+        $bgRgb = self::parseHex($bg);
+        $lum = static fn (string $color): float => self::luminanceRgb(self::composeRgb(self::parseHex($color), $bgRgb));
+        $surfaceLuminances = array_map($lum, array_values($tokens));
+        $worst = $dark ? max($surfaceLuminances) : min($surfaceLuminances);
+        $ink = $dark ? '#0b0a09' : '#ffffff';
+        $inkLum = $lum($ink);
+        $paint = static fn (float $l, float $c, float $h, ?float $min = null, bool $fill = false): string => self::paintColor($l, $c, $h, $min ?? $targetUi, $fill, $dark, $worst, $inkLum, $targetText, $lum);
+
+        $tokens = $this->resolvePaintedTokens($tokens, $dark, $high, $nh, $nc, $chroma, $secondaryHue, $ink, $targetUi, $targetText, $paint);
+        $tokens = array_merge($tokens, self::resolveSeries($this->accentHue, $dark, $paint));
+        $tokens['--surface-backdrop'] = $glass ? 'blur(14px) saturate(1.2)' : 'none';
+
+        $composedSurface = self::formatHex(self::composeRgb(self::parseHex($tokens['--surface']), $bgRgb));
+        $report = [
+            'text_on_bg' => self::measure($tokens['--text'], $bg, $targetText),
+            'text_secondary_on_bg' => self::measure($tokens['--text-secondary'], $bg, $targetText),
+            'text_muted_on_surface' => self::measure($tokens['--text-muted'], $composedSurface, $targetMuted),
+            'text_on_accent' => self::measure($tokens['--text-on-accent'], $tokens['--accent'], $targetText),
+            'accent_text_on_bg' => self::measure($tokens['--accent-text'], $bg, $targetText),
+            'border_on_bg' => self::measure($tokens['--border'], $bg, $targetUi),
+        ];
+
+        return ['tokens' => $tokens, 'report' => $report];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function resolveSurfaceTokens(bool $dark, bool $high, float $nh, float $nc, float $chroma, bool $glass, float $secondaryHue): array
+    {
         $neutral = static fn (float $d, float $l, float $saturation = 1.0): string => self::oklchToHex($dark ? $d : $l, $nc * $saturation, $nh);
+        $tint = static fn (float $h): string => self::oklchToHex($dark ? 0.235 : 0.94, min(0.045, $chroma * 0.35), $h);
 
         $bg = $neutral($high ? 0.13 : 0.17, $high ? 0.99 : 0.965, $dark ? 1.0 : 0.6);
         $surface = $neutral($high ? 0.18 : 0.22, $high ? 0.96 : 0.99, $dark ? 1.0 : 0.4);
         $raised = $neutral($high ? 0.24 : 0.28, 1.0, $dark ? 1.0 : 0.0);
-
-        // Glass mode is expressed through existing axes; --bg always stays opaque.
-        $glass = $this->neutralTint === 'cool' && $this->borderWeight === 'hairline';
-        $secondaryHue = 115.0 + 3.0 * sin($this->accentHue * M_PI / 180.0);
-        $status = [
-            'success' => [150.0, 0.14],
-            'warning' => [60.0, 0.15],
-            'danger' => [25.0, 0.17],
-            'info' => [245.0, 0.14],
-        ];
-        $tint = static fn (float $h): string => self::oklchToHex($dark ? 0.235 : 0.94, min(0.045, $chroma * 0.35), $h);
 
         $tokens = [
             '--bg' => $bg,
@@ -373,45 +410,53 @@ final readonly class SafeThemeMorph
             '--accent-subtle' => $tint($this->accentHue),
             '--secondary-subtle' => $tint($secondaryHue),
         ];
-        foreach ($status as $key => [$h]) {
+        foreach (self::STATUS_COLORS as $key => [$h]) {
             $tokens['--' . $key . '-bg'] = $tint($h);
         }
 
-        $bgRgb = self::parseHex($bg);
-        $lum = static fn (string $color): float => self::luminanceRgb(self::composeRgb(self::parseHex($color), $bgRgb));
-        $surfaceLuminances = array_map($lum, array_values($tokens));
-        $worst = $dark ? max($surfaceLuminances) : min($surfaceLuminances);
-        $ink = $dark ? '#0b0a09' : '#ffffff';
-        $inkLum = $lum($ink);
+        return $tokens;
+    }
 
-        $paint = static function (float $l, float $c, float $h, ?float $min = null, bool $fill = false) use ($targetUi, $targetText, $worst, $inkLum, $dark, $lum): string {
-            $threshold = $min ?? $targetUi;
-            $ok = static function (string $color) use ($threshold, $fill, $targetText, $worst, $inkLum, $lum): bool {
-                $y = $lum($color);
+    /**
+     * @param callable(string): float $lum
+     */
+    private static function paintColor(float $l, float $c, float $h, float $threshold, bool $fill, bool $dark, float $worst, float $inkLum, float $targetText, callable $lum): string
+    {
+        $ok = static function (string $color) use ($threshold, $fill, $targetText, $worst, $inkLum, $lum): bool {
+            $y = $lum($color);
 
-                return self::ratioFromLuminance($y, $worst) >= $threshold
-                    && (!$fill || self::ratioFromLuminance($y, $inkLum) >= $targetText);
-            };
-
-            $initial = self::oklchToHex($l, $c, $h);
-            if ($ok($initial)) {
-                return $initial;
-            }
-
-            $good = $dark ? 1.0 : 0.0;
-            $bad = $l;
-            for ($i = 0; $i < 16; $i++) {
-                $mid = ($good + $bad) / 2.0;
-                if ($ok(self::oklchToHex($mid, $c, $h))) {
-                    $good = $mid;
-                } else {
-                    $bad = $mid;
-                }
-            }
-
-            return self::oklchToHex($good, $c, $h);
+            return self::ratioFromLuminance($y, $worst) >= $threshold
+                && (!$fill || self::ratioFromLuminance($y, $inkLum) >= $targetText);
         };
 
+        $initial = self::oklchToHex($l, $c, $h);
+        if ($ok($initial)) {
+            return $initial;
+        }
+
+        $good = $dark ? 1.0 : 0.0;
+        $bad = $l;
+        for ($i = 0; $i < 16; $i++) {
+            $mid = ($good + $bad) / 2.0;
+            if ($ok(self::oklchToHex($mid, $c, $h))) {
+                $good = $mid;
+            } else {
+                $bad = $mid;
+            }
+        }
+
+        return self::oklchToHex($good, $c, $h);
+    }
+
+    /**
+     * @param array<string, string>                                 $tokens
+     * @param callable(float, float, float, ?float=, bool=): string $paint
+     *
+     * @return array<string, string>
+     */
+    private function resolvePaintedTokens(array $tokens, bool $dark, bool $high, float $nh, float $nc, float $chroma, float $secondaryHue, string $ink, float $targetUi, float $targetText, callable $paint): array
+    {
+        $neutral = static fn (float $d, float $l): string => self::oklchToHex($dark ? $d : $l, $nc, $nh);
         $text = static fn (float $d, float $l, float $c, float $h): string => $paint($dark ? $d : $l, $c, $h, $targetText);
 
         $tokens['--text'] = $text(0.95, 0.2, $nc * 0.5, $nh);
@@ -427,7 +472,7 @@ final readonly class SafeThemeMorph
         $tokens['--secondary-text'] = $text(0.77, 0.46, 0.12, $secondaryHue);
         $tokens['--secondary-border'] = $paint($dark ? 0.45 : 0.68, 0.085, $secondaryHue);
 
-        foreach ($status as $key => [$h, $c]) {
+        foreach (self::STATUS_COLORS as $key => [$h, $c]) {
             $tokens['--' . $key] = $text($key === 'warning' ? 0.8 : 0.76, 0.46, $c, $h);
             $tokens['--' . $key . '-border'] = $paint($dark ? 0.42 : 0.76, 0.09, $h);
         }
@@ -435,7 +480,7 @@ final readonly class SafeThemeMorph
         $fills = [
             ['accent', $this->accentHue, $chroma, $dark ? ($high ? 0.8 : 0.76) : ($high ? 0.42 : 0.52)],
             ['secondary', $secondaryHue, 0.12, $dark ? 0.72 : 0.44],
-            ['danger', $status['danger'][0], $status['danger'][1], $dark ? 0.76 : 0.46],
+            ['danger', self::STATUS_COLORS['danger'][0], self::STATUS_COLORS['danger'][1], $dark ? 0.76 : 0.46],
         ];
         foreach ($fills as [$key, $h, $c, $lightness]) {
             $base = '--' . $key;
@@ -447,38 +492,11 @@ final readonly class SafeThemeMorph
         }
 
         $tokens['--focus'] = $tokens['--accent-text'];
-
-        $syntax = [
-            'bg' => 'bg',
-            'text' => 'text',
-            'keyword' => 'accent-text',
-            'string' => 'secondary-text',
-            'comment' => 'text-muted',
-            'function' => 'warning',
-            'number' => 'info',
-            'punctuation' => 'text-secondary',
-            'variable' => 'text',
-            'tag' => 'danger',
-            'attribute' => 'success',
-        ];
-        foreach ($syntax as $name => $key) {
+        foreach (self::SYNTAX_MAP as $name => $key) {
             $tokens['--syntax-' . $name] = $tokens['--' . $key];
         }
 
-        $tokens = array_merge($tokens, self::resolveSeries($this->accentHue, $dark, $paint));
-        $tokens['--surface-backdrop'] = $glass ? 'blur(14px) saturate(1.2)' : 'none';
-
-        $composedSurface = self::formatHex(self::composeRgb(self::parseHex($tokens['--surface']), $bgRgb));
-        $report = [
-            'text_on_bg' => self::measure($tokens['--text'], $bg, $targetText),
-            'text_secondary_on_bg' => self::measure($tokens['--text-secondary'], $bg, $targetText),
-            'text_muted_on_surface' => self::measure($tokens['--text-muted'], $composedSurface, $targetMuted),
-            'text_on_accent' => self::measure($tokens['--text-on-accent'], $tokens['--accent'], $targetText),
-            'accent_text_on_bg' => self::measure($tokens['--accent-text'], $bg, $targetText),
-            'border_on_bg' => self::measure($tokens['--border'], $bg, $targetUi),
-        ];
-
-        return ['tokens' => $tokens, 'report' => $report];
+        return $tokens;
     }
 
     /**

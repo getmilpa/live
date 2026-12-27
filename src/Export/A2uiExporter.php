@@ -146,72 +146,138 @@ final class A2uiExporter
         $props = $node->props;
 
         return match ($node->component) {
-            'stack' => [
-                (($props['direction'] ?? 'vertical') === 'horizontal' ? 'Row' : 'Column') => [
-                    'children' => ['explicitList' => $childIds],
-                ],
-            ],
-            'heading' => [
-                'Text' => [
-                    'text' => ['literalString' => self::stringProp($props, 'text', 'label', 'title')],
-                    'usageHint' => 'h2',
-                ],
-            ],
-            'badge' => [
-                'Text' => [
-                    'text' => ['literalString' => self::stringProp($props, 'text', 'label', 'value')],
-                    'usageHint' => 'caption',
-                ],
-            ],
-            'text' => [
-                'Text' => [
-                    'text' => ['literalString' => self::stringProp($props, 'text', 'value', 'label')],
-                    'usageHint' => 'body',
-                ],
-            ],
-            'progress' => [
-                'Text' => [
-                    'text' => ['literalString' => self::formatProgress($props)],
-                    'usageHint' => 'caption',
-                ],
-            ],
+            'stack' => self::mapStack($props, $childIds),
+            'heading' => self::mapText($props, 'h2', 'text', 'label', 'title'),
+            'badge' => self::mapText($props, 'caption', 'text', 'label', 'value'),
+            'text' => self::mapText($props, 'body', 'text', 'value', 'label'),
+            'progress' => self::mapLiteralText(self::formatProgress($props), 'caption'),
             'callout', 'panel', 'metric-card', 'disclosure' => self::mapCard($props, $childIds, $components, $counter),
             'button', 'action' => self::mapButton($props, $components, $counter),
-            'input', 'textarea' => [
-                'TextField' => [
-                    'label' => ['literalString' => self::stringProp($props, 'label', 'name')],
-                    'text' => ['literalString' => self::stringProp($props, 'value')],
-                    'textFieldType' => $node->component === 'textarea' ? 'longText' : 'shortText',
-                ],
-            ],
-            'checkbox' => [
-                'CheckBox' => [
-                    'label' => ['literalString' => self::stringProp($props, 'label', 'name')],
-                    'value' => ['literalBoolean' => (bool) ($props['checked'] ?? false)],
-                ],
-            ],
-            'select' => [
-                'MultipleChoice' => [
-                    'selections' => ['literalArray' => isset($props['value']) && \is_scalar($props['value']) ? [(string) $props['value']] : []],
-                    'options' => self::mapOptions($props['options'] ?? []),
-                    'maxAllowedSelections' => 1,
-                ],
-            ],
-            'tabs' => [
-                'Tabs' => [
-                    'tabItems' => array_map(
-                        static fn (string $childId, int $i): array => [
-                            'title' => ['literalString' => 'Tab ' . ($i + 1)],
-                            'child' => $childId,
-                        ],
-                        $childIds,
-                        array_keys($childIds),
-                    ),
-                ],
-            ],
-            'divider' => ['Divider' => []],
+            'input', 'textarea' => self::mapTextField($props, $node->component === 'textarea'),
+            'checkbox' => self::mapCheckBox($props),
+            'select' => self::mapSelect($props),
+            'tabs' => self::mapTabs($childIds),
+            'divider' => self::mapDivider(),
             default => throw new \InvalidArgumentException('Unsupported A2UI catalog component: ' . $node->component),
         };
+    }
+
+    /**
+     * @param array<string, mixed> $props
+     * @param list<string>         $childIds
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    private static function mapStack(array $props, array $childIds): array
+    {
+        $container = ($props['direction'] ?? 'vertical') === 'horizontal' ? 'Row' : 'Column';
+
+        return [
+            $container => [
+                'children' => ['explicitList' => $childIds],
+            ],
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $props
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    private static function mapText(array $props, string $usageHint, string ...$keys): array
+    {
+        return self::mapLiteralText(self::stringProp($props, ...$keys), $usageHint);
+    }
+
+    /**
+     * @return array<string, array<string, mixed>>
+     */
+    private static function mapLiteralText(string $text, string $usageHint): array
+    {
+        return [
+            'Text' => [
+                'text' => ['literalString' => $text],
+                'usageHint' => $usageHint,
+            ],
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $props
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    private static function mapTextField(array $props, bool $longText): array
+    {
+        return [
+            'TextField' => [
+                'label' => ['literalString' => self::stringProp($props, 'label', 'name')],
+                'text' => ['literalString' => self::stringProp($props, 'value')],
+                'textFieldType' => $longText ? 'longText' : 'shortText',
+            ],
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $props
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    private static function mapCheckBox(array $props): array
+    {
+        return [
+            'CheckBox' => [
+                'label' => ['literalString' => self::stringProp($props, 'label', 'name')],
+                'value' => ['literalBoolean' => (bool) ($props['checked'] ?? false)],
+            ],
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $props
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    private static function mapSelect(array $props): array
+    {
+        $selections = isset($props['value']) && \is_scalar($props['value']) ? [(string) $props['value']] : [];
+
+        return [
+            'MultipleChoice' => [
+                'selections' => ['literalArray' => $selections],
+                'options' => self::mapOptions($props['options'] ?? []),
+                'maxAllowedSelections' => 1,
+            ],
+        ];
+    }
+
+    /**
+     * @param list<string> $childIds
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    private static function mapTabs(array $childIds): array
+    {
+        return [
+            'Tabs' => [
+                'tabItems' => array_map(
+                    static fn (string $childId, int $i): array => [
+                        'title' => ['literalString' => 'Tab ' . ($i + 1)],
+                        'child' => $childId,
+                    ],
+                    $childIds,
+                    array_keys($childIds),
+                ),
+            ],
+        ];
+    }
+
+    /**
+     * @return array<string, array<string, mixed>>
+     */
+    private static function mapDivider(): array
+    {
+        return ['Divider' => []];
     }
 
     /**
@@ -245,12 +311,7 @@ final class A2uiExporter
 
         $components[] = [
             'id' => $textId,
-            'component' => [
-                'Text' => [
-                    'text' => ['literalString' => $summary],
-                    'usageHint' => 'body',
-                ],
-            ],
+            'component' => self::mapLiteralText($summary, 'body'),
         ];
 
         return ['Card' => ['child' => $textId]];
@@ -267,12 +328,7 @@ final class A2uiExporter
         $labelId = 'n' . $counter++;
         $components[] = [
             'id' => $labelId,
-            'component' => [
-                'Text' => [
-                    'text' => ['literalString' => self::stringProp($props, 'label', 'text', 'action')],
-                    'usageHint' => 'body',
-                ],
-            ],
+            'component' => self::mapLiteralText(self::stringProp($props, 'label', 'text', 'action'), 'body'),
         ];
 
         $actionName = self::stringProp($props, 'action', 'invokes', 'name');
